@@ -295,18 +295,21 @@ export function useSheetFollower({
             }, holdMs);
             timers.push(relTimer);
 
-            // Check if there is a bar '|' or newline between this token and the next playable token for natural phrasing
-            let extraPauseFactor = 1;
+            // Sum pause markers (dots '....', dashes '-', commas ',', bars '|', newlines) for expressive timing
+            let extraPauseBeats = 0;
             const nextPlayable = findNextPlayableIndex(list, idx + 1);
             for (let k = idx + 1; k < nextPlayable; k++) {
-                if (list[k].kind === 'bar' || list[k].kind === 'newline') {
-                    extraPauseFactor += 0.45;
+                const between = list[k];
+                if (between.kind === 'pause') {
+                    extraPauseBeats += between.pauseBeats;
+                } else if (between.kind === 'newline') {
+                    extraPauseBeats += 0.35;
                 }
             }
 
             advanceWithStatus(idx, 'hit');
 
-            const nextDelay = Math.round(baseStepMs * Math.min(2.2, extraPauseFactor));
+            const nextDelay = Math.round(baseStepMs * Math.min(4.5, 1 + extraPauseBeats));
             const nextTimer = window.setTimeout(scheduleNextStep, nextDelay);
             timers.push(nextTimer);
         };

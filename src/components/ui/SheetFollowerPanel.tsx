@@ -100,6 +100,8 @@ const loadStoredBounds = (): WindowBounds => {
 interface PlayableTokenButtonProps {
     index: number;
     kind: 'note' | 'chord';
+    openBracket?: '[' | '{';
+    closeBracket?: ']' | '}';
     keys: string[];
     notes: string[];
     status: 'pending' | 'hit' | 'miss';
@@ -112,6 +114,8 @@ interface PlayableTokenButtonProps {
 const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
     index,
     kind,
+    openBracket,
+    closeBracket,
     keys,
     notes,
     status,
@@ -120,6 +124,7 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
     onJumpTo,
     activeRef
 }) => {
+    const showBrackets = Boolean(openBracket && closeBracket);
     return (
         <button
             ref={isCurrent ? activeRef : undefined}
@@ -128,7 +133,7 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
             className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} status-${status} ${isCurrent ? 'is-current' : ''}`}
             title={`Notas: ${notes.join(' + ')} (clique para pular aqui)`}
         >
-            {kind === 'chord' && <span className="sheet-bracket">[</span>}
+            {showBrackets && <span className="sheet-bracket">{openBracket}</span>}
             {keys.map((k, kIdx) => {
                 const keyHitNow = isCurrent && ((matchedMask & (1 << kIdx)) !== 0);
                 const needsShift = isShiftKeyChar(k);
@@ -141,7 +146,7 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
                     </span>
                 );
             })}
-            {kind === 'chord' && <span className="sheet-bracket">]</span>}
+            {showBrackets && <span className="sheet-bracket">{closeBracket}</span>}
         </button>
     );
 });
@@ -527,10 +532,14 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                             );
                         }
 
-                        if (tok.kind === 'bar') {
+                        if (tok.kind === 'pause') {
                             return (
-                                <span key={tok.id} className="sheet-bar-sep" aria-hidden="true">
-                                    |
+                                <span
+                                    key={tok.id}
+                                    className={`sheet-pause-token ${tok.raw.startsWith('.') ? 'is-dots' : tok.raw.startsWith('-') ? 'is-dash' : ''}`}
+                                    aria-hidden="true"
+                                >
+                                    {tok.raw}
                                 </span>
                             );
                         }
@@ -543,6 +552,8 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                                 key={tok.id}
                                 index={idx}
                                 kind={tok.kind}
+                                openBracket={tok.openBracket}
+                                closeBracket={tok.closeBracket}
                                 keys={tok.keys}
                                 notes={tok.notes}
                                 status={tok.status}

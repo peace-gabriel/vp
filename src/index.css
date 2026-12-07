@@ -1534,3 +1534,20 @@ input[type="checkbox"] {
   color: var(--text-muted);
   padding-right: 0.42rem;
 }
+
+.sheet-pause-token {
+  color: rgba(148, 163, 184, 0.72);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 0 0.08em;
+  user-select: none;
+}
+
+.sheet-pause-token.is-dots {
+  color: rgba(125, 211, 252, 0.58);
+}
+
+.sheet-pause-token.is-dash {
+  color: rgba(203, 213, 225, 0.6);
+  padding: 0 0.14em;
+}

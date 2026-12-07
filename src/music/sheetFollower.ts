@@ -6,14 +6,22 @@ export type SheetToken =
     | {
         id: string;
         kind: 'note' | 'chord';
-        raw: string;          // e.g. "u" or "[ep]"
+        raw: string;          // e.g. "u", "[ep]", or "{leu}"
+        openBracket?: '[' | '{';
+        closeBracket?: ']' | '}';
         keys: string[];       // e.g. ["e", "p"]
         notes: string[];      // e.g. ["A3", "A4"]
         status: SheetTokenStatus;
     }
     | {
         id: string;
-        kind: 'bar' | 'newline' | 'meta';
+        kind: 'pause';
+        raw: string;          // e.g. "....", "-", ",", "|"
+        pauseBeats: number;   // relative pause weight for Auto-Play timing
+    }
+    | {
+        id: string;
+        kind: 'newline' | 'meta';
         raw: string;
     };
 
@@ -77,14 +85,36 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
         while (i < line.length) {
             const ch = line[i];
 
-            if (ch === '|') {
-                tokens.push({ id: `bar-${counter++}`, kind: 'bar', raw: '|' });
-                i += 1;
+            // Preserve rhythm / pause markers: dots (., ..., ......), dashes (-, --), commas (,), bars (|)
+            if (ch === '.' || ch === '-' || ch === ',' || ch === '|') {
+                let rawPause = ch;
+                let j = i + 1;
+                if (ch === '.' || ch === '-') {
+                    while (j < line.length && line[j] === ch) {
+                        rawPause += line[j];
+                        j += 1;
+                    }
+                }
+                const pauseBeats =
+                    ch === '.' ? rawPause.length * 0.42
+                    : ch === '-' ? rawPause.length * 0.55
+                    : ch === ',' ? 0.35
+                    : 0.75; // '|'
+
+                tokens.push({
+                    id: `pause-${counter++}`,
+                    kind: 'pause',
+                    raw: rawPause,
+                    pauseBeats
+                });
+                i = j;
                 continue;
             }
 
-            if (ch === '[') {
-                const closeIdx = line.indexOf(']', i + 1);
+            // Support both [...] and {...} chord/arpeggio notation
+            if (ch === '[' || ch === '{') {
+                const closeChar = ch === '[' ? ']' : '}';
+                const closeIdx = line.indexOf(closeChar, i + 1);
                 if (closeIdx > i + 1) {
                     const inside = line.slice(i + 1, closeIdx);
                     const keys: string[] = [];
@@ -104,7 +134,9 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
                         tokens.push({
                             id: `tok-${counter++}`,
                             kind: notes.length > 1 ? 'chord' : 'note',
-                            raw: `[${keys.join('')}]`,
+                            raw: `${ch}${keys.join('')}${closeChar}`,
+                            openBracket: ch,
+                            closeBracket: closeChar,
                             keys,
                             notes,
                             status: 'pending'
