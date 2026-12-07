@@ -7,6 +7,7 @@ import {
 } from '../music/sheetFollower';
 
 const CHORD_WINDOW_MS = 320;
+const CHORD_MISS_COOLDOWN_MS = 140;
 
 interface UseSheetFollowerOptions {
     onAutoPlayNote: (note: string, velocity?: number) => void;
@@ -42,6 +43,7 @@ export function useSheetFollower({
     const chordMatchedRef = useRef<Set<string>>(new Set());
     const chordStartedAtRef = useRef<number | null>(null);
     const chordTimeoutRef = useRef<number | null>(null);
+    const missCooldownUntilRef = useRef<number>(0);
 
     tokensRef.current = tokens;
     cursorRef.current = cursor;
@@ -142,6 +144,17 @@ export function useSheetFollower({
         const token = currentTokens[idx];
         if (token.kind !== 'note' && token.kind !== 'chord') return;
 
+        const now = performance.now();
+
+        // After a chord miss, ignore leftover simultaneous fingers from that same chord press
+        // unless the user already pressed the exact next expected note.
+        if (now < missCooldownUntilRef.current) {
+            const expectedNext = new Set(token.notes);
+            if (!expectedNext.has(note)) {
+                return;
+            }
+        }
+
         // Single note
         if (token.notes.length === 1) {
             if (token.notes[0] === note) {
@@ -152,15 +165,16 @@ export function useSheetFollower({
             return;
         }
 
-        // Chord token (e.g. [ep])
+        // Chord token (e.g. [ep] or {leu})
         const expectedSet = new Set(token.notes);
         if (!expectedSet.has(note)) {
-            // Wrong note pressed during chord -> mark red and continue to next token
+            // Wrong note pressed during chord -> mark red once, advance, and shield the next token
+            // from the other simultaneous fingers of this same chord press.
+            missCooldownUntilRef.current = now + CHORD_MISS_COOLDOWN_MS;
             advanceWithStatus(idx, 'miss');
             return;
         }
 
-        const now = performance.now();
         if (chordStartedAtRef.current === null || now - chordStartedAtRef.current > CHORD_WINDOW_MS) {
             chordStartedAtRef.current = now;
             chordMatchedRef.current = new Set();
