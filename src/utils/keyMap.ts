@@ -132,4 +132,12 @@ export const getAllNotes = () => {
     "C7"
   ];
   return notes;
-}
+};
+
+export const NOTE_TO_PC_KEY: Record<string, string> = Object.entries(VIRTUAL_PIANO_MAP).reduce<Record<string, string>>(
+  (acc, [key, note]) => {
+    if (!acc[note]) acc[note] = key;
+    return acc;
+  },
+  {}
+);

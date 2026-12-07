@@ -3,140 +3,116 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useAudioAnalyser } from '../../../hooks/useAudioAnalyser';
 
-const STAR_COUNT = 1000;
+const STAR_COUNT = 360;
 
 interface StarData {
-    active: boolean;
-    position: THREE.Vector3;
-    velocity: THREE.Vector3;
-    color: THREE.Color;
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    baseH: number;
+    baseL: number;
     scale: number;
 }
 
-const ShootingStars: React.FC = () => {
+const ShootingStars: React.FC = React.memo(() => {
     const { audioDataRef } = useAudioAnalyser();
     const instancedMeshRef = useRef<THREE.InstancedMesh>(null);
     const groupRef = useRef<THREE.Group>(null);
+    const frameRef = useRef(0);
 
-    // Pool of stars
     const starsData = useMemo<StarData[]>(() => {
-        return Array.from({ length: STAR_COUNT }).map(() => ({
-            active: false,
-            position: new THREE.Vector3(),
-            velocity: new THREE.Vector3(),
-            color: new THREE.Color(),
-            scale: 1,
-        }));
+        const list: StarData[] = [];
+        for (let i = 0; i < STAR_COUNT; i++) {
+            list.push({
+                x: (Math.random() - 0.5) * 250,
+                y: (Math.random() - 0.5) * 150 + 10,
+                z: (Math.random() - 0.5) * 150 - 80,
+                vx: (Math.random() - 0.5) * 0.5,
+                vy: (Math.random() - 0.5) * 0.5,
+                vz: (Math.random() - 0.5) * 0.5,
+                baseH: (0.5 + Math.random() * 0.2) % 1,
+                baseL: 0.5 + Math.random() * 0.45,
+                scale: 0.55 + Math.random() * 1.4
+            });
+        }
+        return list;
     }, []);
 
-    // Pre-initialize star positions only once
-    useEffect(() => {
-        const spawnRadiusX = 250;
-        const spawnRadiusY = 150;
-        const spawnRadiusZ = 150;
+    // Lightweight octahedron (8 faces vs 128 faces of SphereGeometry)
+    const geometry = useMemo(() => new THREE.OctahedronGeometry(0.32, 0), []);
+    const dummy = useMemo(() => new THREE.Object3D(), []);
+    const tempColor = useMemo(() => new THREE.Color(), []);
 
+    useEffect(() => {
+        if (!instancedMeshRef.current) return;
         for (let i = 0; i < STAR_COUNT; i++) {
             const star = starsData[i];
-            star.active = true;
-
-            // Randomly scatter in a large volume behind the main object
-            star.position.set(
-                (Math.random() - 0.5) * spawnRadiusX,
-                (Math.random() - 0.5) * spawnRadiusY + 10,
-                (Math.random() - 0.5) * spawnRadiusZ - 80
-            );
-
-            // Assign base color
-            const hue = (0.5 + (Math.random() * 0.2)) % 1; // Cyan to Blue/Purple
-            const luminance = 0.5 + Math.random() * 0.5;
-            star.color.setHSL(hue, 0.9, luminance);
-
-            // Assign a random base scale to vary sizes
-            star.scale = 0.5 + Math.random() * 1.5;
-
-            // Give them a tiny random velocity for very slow drift
-            star.velocity.set(
-                (Math.random() - 0.5) * 0.5,
-                (Math.random() - 0.5) * 0.5,
-                (Math.random() - 0.5) * 0.5
-            );
+            tempColor.setHSL(star.baseH, 0.9, star.baseL);
+            instancedMeshRef.current.setColorAt(i, tempColor);
         }
-    }, [starsData]);
-
-    const geometry = useMemo(() => {
-        return new THREE.SphereGeometry(0.3, 8, 8); // Small spheres
-    }, []);
-
-    const dummy = useMemo(() => new THREE.Object3D(), []);
+        if (instancedMeshRef.current.instanceColor) {
+            instancedMeshRef.current.instanceColor.needsUpdate = true;
+        }
+    }, [starsData, tempColor]);
 
     useFrame((state, delta) => {
         const { treble, bass } = audioDataRef.current;
+        frameRef.current += 1;
 
         if (groupRef.current) {
-            // Ambient camera sway
             groupRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.1) * 0.1;
             groupRef.current.rotation.x = Math.sin(state.clock.elapsedTime * 0.15) * 0.05;
         }
 
-        if (instancedMeshRef.current) {
-            for (let i = 0; i < STAR_COUNT; i++) {
-                const star = starsData[i];
+        const mesh = instancedMeshRef.current;
+        if (!mesh) return;
 
-                // Extremely slow drift
-                star.position.addScaledVector(star.velocity, delta);
+        const updateColors = frameRef.current % 3 === 0;
+        const hueShift = bass * 0.06;
+        const boost = 1 + treble * 1.35;
+        const scaleMult = 1 + treble * 0.75;
 
-                // Audio reactive pulsation
-                // High treble makes them larger and brighter
-                const reactiveScale = star.scale * (1 + treble * 0.8);
+        for (let i = 0; i < STAR_COUNT; i++) {
+            const star = starsData[i];
 
-                // Audio reactive color shifting
-                const hueShift = (bass * 0.05);
-                const currentHSL = {} as any;
-                star.color.getHSL(currentHSL);
+            star.x += star.vx * delta;
+            star.y += star.vy * delta;
+            star.z += star.vz * delta;
 
-                const tempColor = new THREE.Color().setHSL(
-                    (currentHSL.h + hueShift) % 1,
-                    0.9,
-                    currentHSL.l
-                );
+            if (star.x > 150) star.x = -150;
+            else if (star.x < -150) star.x = 150;
+            if (star.y > 100) star.y = -80;
+            else if (star.y < -80) star.y = 100;
 
-                // Boost intensity (simulating bloom overdrive) based on treble
-                tempColor.multiplyScalar(1 + treble * 1.5);
+            const s = star.scale * scaleMult;
+            dummy.position.set(star.x, star.y, star.z);
+            dummy.scale.set(s, s, s);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(i, dummy.matrix);
 
-                dummy.position.copy(star.position);
-                dummy.scale.set(reactiveScale, reactiveScale, reactiveScale);
-                dummy.updateMatrix();
-
-                instancedMeshRef.current.setMatrixAt(i, dummy.matrix);
-                instancedMeshRef.current.setColorAt(i, tempColor);
-
-                // Wrap around edges to keep it infinite
-                if (star.position.x > 150) star.position.x = -150;
-                if (star.position.x < -150) star.position.x = 150;
-                if (star.position.y > 100) star.position.y = -80;
-                if (star.position.y < -80) star.position.y = 100;
+            if (updateColors) {
+                tempColor.setHSL((star.baseH + hueShift) % 1, 0.9, star.baseL).multiplyScalar(boost);
+                mesh.setColorAt(i, tempColor);
             }
+        }
 
-            instancedMeshRef.current.instanceMatrix.needsUpdate = true;
-            if (instancedMeshRef.current.instanceColor) {
-                instancedMeshRef.current.instanceColor.needsUpdate = true;
-            }
+        mesh.instanceMatrix.needsUpdate = true;
+        if (updateColors && mesh.instanceColor) {
+            mesh.instanceColor.needsUpdate = true;
         }
     });
 
     return (
         <group ref={groupRef}>
-            <instancedMesh
-                ref={instancedMeshRef}
-                args={[undefined, undefined, STAR_COUNT]}
-            >
+            <instancedMesh ref={instancedMeshRef} args={[undefined, undefined, STAR_COUNT]}>
                 <primitive object={geometry} attach="geometry" />
-                <meshBasicMaterial
-                    toneMapped={false}
-                />
+                <meshBasicMaterial toneMapped={false} />
             </instancedMesh>
         </group>
     );
-};
+});
 
 export default ShootingStars;

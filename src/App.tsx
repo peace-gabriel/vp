@@ -1,39 +1,53 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import Scene from './components/canvas/Scene';
-import Overlay from './components/ui/Overlay';
+import Overlay, { type CameraPreset, type KeyLabelMode, type VjMode } from './components/ui/Overlay';
 import Notepad from './components/ui/Notepad';
+import MusicalHud from './components/ui/MusicalHud';
+import TrainerDrawer from './components/ui/TrainerDrawer';
+import SheetFollowerPanel from './components/ui/SheetFollowerPanel';
+import ToastStack, { type ToastMessage } from './components/ui/Toast';
 import PianoRoll2D from './components/piano-roll/PianoRoll2D';
 import SoundSculpture from './components/canvas/SoundSculpture/SoundSculpture';
-import SpikeSphere from './components/canvas/SoundSculpture/SpikeSphere';
+import SpikeSphere, { type SpectrumPaletteId, type SpikeColorMode } from './components/canvas/SoundSculpture/SpikeSphere';
 import ShootingStars from './components/canvas/SoundSculpture/ShootingStars';
+import HarmonicHelix from './components/canvas/SoundSculpture/HarmonicHelix';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { EffectComposer, Bloom, ChromaticAberration } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
+import { AnimatePresence } from 'motion/react';
 import * as THREE from 'three';
+
+const CHROMATIC_OFFSET = new THREE.Vector2(0.0018, 0.0018);
 import { getNoteFromKey } from './utils/keyMap';
-import { audioEngine } from './audio/PianoEngine';
+import { audioEngine, type LoadingState, type MetronomeConfig } from './audio/PianoEngine';
+import { midiManager, type MidiDeviceInfo } from './audio/MidiManager';
+import { sessionRecorder } from './audio/Recorder';
+import { parseVirtualPianoSheet } from './music/sheetParser';
+import { useTrainer } from './hooks/useTrainer';
+import { useSheetFollower } from './hooks/useSheetFollower';
 import type { PlayedNote } from './components/canvas/NoteColumns';
 import './index.css';
-
-type VjMode = 'clean' | 'cyber' | 'aurora' | 'pixel-rain';
 
 function App() {
   const [started, setStarted] = useState(false);
   const [showNotepad, setShowNotepad] = useState(false);
+  const [showTrainer, setShowTrainer] = useState(false);
+  const [zenMode, setZenMode] = useState(false);
   const [sculptureMode, setSculptureMode] = useState(false);
   const [visualMode, setVisualMode] = useState<'2d' | '3d'>(() => {
     const stored = localStorage.getItem('vp_visualMode');
     return stored === '3d' ? '3d' : '2d';
   });
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('classic');
+  const [keyLabelMode, setKeyLabelMode] = useState<KeyLabelMode>(() => {
+    const stored = localStorage.getItem('vp_keyLabelMode');
+    return stored === 'note' || stored === 'pc' || stored === 'none' ? stored : 'note';
+  });
   const [vjEnabled, setVjEnabled] = useState<boolean>(() => {
     const stored = localStorage.getItem('vp_vjEnabled');
     if (stored === null) return true;
-    try {
-      return JSON.parse(stored);
-    } catch {
-      return true;
-    }
+    try { return JSON.parse(stored); } catch { return true; }
   });
   const [vjIntensity, setVjIntensity] = useState<number>(() => {
     const stored = localStorage.getItem('vp_vjIntensity');
@@ -47,23 +61,75 @@ function App() {
   });
   const [vjMode, setVjMode] = useState<VjMode>(() => {
     const stored = localStorage.getItem('vp_vjMode');
-    return stored === 'clean' || stored === 'aurora' || stored === 'pixel-rain' || stored === 'cyber'
+    return stored === 'clean' || stored === 'aurora' || stored === 'pixel-rain' || stored === 'cyber' || stored === 'prism'
       ? stored
       : 'cyber';
   });
-  const [sculptureType, setSculptureType] = useState<'cubes' | 'sphere' | 'stars'>('cubes');
+  const [transpose, setTranspose] = useState<number>(() => {
+    const stored = localStorage.getItem('vp_transpose');
+    if (stored === null) return 0;
+    try { return Number(JSON.parse(stored)) || 0; } catch { return 0; }
+  });
+
+  // Sculpture settings
+  const [sculptureType, setSculptureType] = useState<'cubes' | 'sphere' | 'stars' | 'helix'>('sphere');
   const [bloomIntensity, setBloomIntensity] = useState(1.5);
   const [cameraDistance, setCameraDistance] = useState(30);
   const [gravityStrength, setGravityStrength] = useState(300);
   const [explosionForce, setExplosionForce] = useState(120);
-  const [spikeColorMode, setSpikeColorMode] = useState<'reativo' | 'onda' | 'strobe' | 'rgb' | 'notas'>('reativo');
+  const [spikeColorMode, setSpikeColorMode] = useState<SpikeColorMode>(() => {
+    const stored = localStorage.getItem('vp_spikeColorMode');
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored);
+        if (['espectro', 'reativo', 'onda', 'strobe', 'rgb', 'notas'].includes(parsed)) return parsed;
+      } catch { /* ignore */ }
+    }
+    return 'espectro';
+  });
+  const [spikeSpectrum, setSpikeSpectrum] = useState<SpectrumPaletteId>(() => {
+    const stored = localStorage.getItem('vp_spikeSpectrum');
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored);
+        if (['plasma', 'aurora', 'sunset', 'cyber', 'prism'].includes(parsed)) return parsed;
+      } catch { /* ignore */ }
+    }
+    return 'plasma';
+  });
   const [spikeColor, setSpikeColor] = useState('#00ffff');
+
+  // Engine & Device reactive states
+  const [loadingState, setLoadingState] = useState<LoadingState>(() => audioEngine.getLoadingState());
+  const [sustainActive, setSustainActive] = useState(false);
+  const [midiDevices, setMidiDevices] = useState<MidiDeviceInfo[]>([]);
+  const [metronome, setMetronome] = useState<MetronomeConfig>(() => audioEngine.getMetronomeConfig());
+  const [metronomeBeat, setMetronomeBeat] = useState(0);
+
+  // Recorder states
+  const [isRecording, setIsRecording] = useState(false);
+  const [isPlayingRecording, setIsPlayingRecording] = useState(false);
+  const [hasRecording, setHasRecording] = useState(false);
+
+  // Toasts
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const notify = useCallback((type: 'info' | 'success' | 'error', text: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, type, text }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3600);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // Notes state
   const [activeNotes, setActiveNotes] = useState<Set<string>>(new Set());
   const [playedNotes, setPlayedNotes] = useState<PlayedNote[]>([]);
 
-  // Using a ref for active notes to efficiently check in event listeners without stale closures
   const activeNotesRef = useRef<Set<string>>(new Set());
-  const playedNotesRef = useRef<PlayedNote[]>([]);
   const pressedKeysRef = useRef<Map<string, string>>(new Map());
 
   const addNote = useCallback((note: string) => {
@@ -75,18 +141,13 @@ function App() {
     });
 
     const newPlayedNote: PlayedNote = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: Math.random().toString(36).slice(2, 11),
       note,
       startTime: performance.now(),
       endTime: null
     };
 
-    setPlayedNotes((prev) => {
-      // Keep only the last 40 notes to prevent huge React fiber trees and memory/render lag
-      const next = [...prev, newPlayedNote].slice(-40);
-      playedNotesRef.current = next;
-      return next;
-    });
+    setPlayedNotes((prev) => [...prev, newPlayedNote].slice(-64));
   }, []);
 
   const removeNote = useCallback((note: string) => {
@@ -99,61 +160,128 @@ function App() {
 
     setPlayedNotes((prev) => {
       const now = performance.now();
-      const next = prev.map(pn =>
+      return prev.map((pn) =>
         pn.note === note && pn.endTime === null
           ? { ...pn, endTime: now }
           : pn
       );
-      playedNotesRef.current = next;
-      return next;
     });
   }, []);
 
-  const handlePlayNote = useCallback((note: string) => {
+  const releaseAllActiveNotes = useCallback(() => {
+    audioEngine.releaseAllNotes();
+    pressedKeysRef.current.clear();
+    setActiveNotes(new Set());
+    activeNotesRef.current = new Set();
+    setPlayedNotes((prev) => {
+      const now = performance.now();
+      return prev.map((pn) => ({ ...pn, endTime: pn.endTime || now }));
+    });
+  }, []);
+
+  const handleAutoPlayNoteDirect = useCallback((note: string, velocity?: number) => {
     if (!activeNotesRef.current.has(note)) {
       addNote(note);
-      audioEngine.playNote(note);
+      audioEngine.playNote(note, velocity);
     }
   }, [addNote]);
 
-  const handleReleaseNote = useCallback((note: string) => {
+  const handleAutoReleaseNoteDirect = useCallback((note: string) => {
     if (activeNotesRef.current.has(note)) {
       removeNote(note);
       audioEngine.releaseNote(note);
     }
   }, [removeNote]);
 
+  const sheetFollower = useSheetFollower({
+    onAutoPlayNote: handleAutoPlayNoteDirect,
+    onAutoReleaseNote: handleAutoReleaseNoteDirect,
+    onStopAll: releaseAllActiveNotes
+  });
+
+  const handlePlayNote = useCallback((note: string, velocity?: number) => {
+    if (!activeNotesRef.current.has(note)) {
+      addNote(note);
+      audioEngine.playNote(note, velocity);
+      sessionRecorder.recordNoteOn(note, velocity ?? 0.8);
+      if (!sheetFollower.isAutoPlaying) {
+        sheetFollower.handleNotePlayed(note, activeNotesRef.current);
+      }
+    }
+  }, [addNote, sheetFollower]);
+
+  const handleReleaseNote = useCallback((note: string) => {
+    if (activeNotesRef.current.has(note)) {
+      removeNote(note);
+      audioEngine.releaseNote(note);
+      sessionRecorder.recordNoteOff(note);
+    }
+  }, [removeNote]);
+
+  // Trainer hook (Synthesia Auto-Play & Wait Mode)
+  const trainer = useTrainer({
+    activeNotesRef,
+    onAutoPlayNote: handlePlayNote,
+    onAutoReleaseNote: handleReleaseNote,
+    onStopAll: releaseAllActiveNotes
+  });
+
+  // Subscribe to audioEngine observables
+  useEffect(() => {
+    const unsubLoading = audioEngine.subscribeLoading(setLoadingState);
+    const unsubSustain = audioEngine.subscribeSustain(setSustainActive);
+    const unsubBeat = audioEngine.subscribeMetronomeBeat((beat) => setMetronomeBeat(beat));
+    return () => {
+      unsubLoading();
+      unsubSustain();
+      unsubBeat();
+    };
+  }, []);
+
+  // Connect Web MIDI once started
+  useEffect(() => {
+    if (!started) return;
+    let firstConnect = true;
+    midiManager.connect({
+      onNoteOn: (note, vel) => handlePlayNote(note, vel),
+      onNoteOff: (note) => handleReleaseNote(note),
+      onSustainChange: (down) => {
+        audioEngine.setSustainPedal(down);
+        sessionRecorder.recordSustain(down);
+      },
+      onDevicesChange: (devices) => {
+        setMidiDevices(devices);
+        if (devices.length > 0 && !firstConnect) {
+          notify('success', `MIDI conectado: ${devices[0].name}`);
+        }
+        firstConnect = false;
+      }
+    });
+    return () => midiManager.disconnect();
+  }, [handlePlayNote, handleReleaseNote, notify, started]);
+
+  // Keyboard bindings
   useEffect(() => {
     if (!started) return;
 
-    const releaseAllActiveNotes = () => {
-      audioEngine.releaseAllNotes();
-      pressedKeysRef.current.clear();
-
-      setActiveNotes(new Set());
-      activeNotesRef.current = new Set();
-
-      setPlayedNotes((prev) => {
-        const now = performance.now();
-        const next = prev.map(pn => ({ ...pn, endTime: pn.endTime || now }));
-        playedNotesRef.current = next;
-        return next;
-      });
-    };
-
     const onKeyDown = (e: KeyboardEvent) => {
-      // Ignore if typing in an input
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
 
-      // Sustain Pedal (Spacebar)
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        setZenMode((prev) => !prev);
+        return;
+      }
+
       if (e.code === 'Space') {
         e.preventDefault();
         audioEngine.setSustainPedal(true);
+        sessionRecorder.recordSustain(true);
         return;
       }
 
       const keyId = e.code || e.key;
-      if (e.repeat || pressedKeysRef.current.has(keyId)) return; // Prevent continuous firing if key is held down
+      if (e.repeat || pressedKeysRef.current.has(keyId)) return;
 
       const note = getNoteFromKey(e);
       if (note) {
@@ -166,6 +294,7 @@ function App() {
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
         audioEngine.setSustainPedal(false);
+        sessionRecorder.recordSustain(false);
         return;
       }
 
@@ -179,11 +308,8 @@ function App() {
       }
     };
 
-    // Fix stuck notes on blur using visibilitychange which is safer for <select> popups
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        releaseAllActiveNotes();
-      }
+      if (document.visibilityState === 'hidden') releaseAllActiveNotes();
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -197,18 +323,126 @@ function App() {
       window.removeEventListener('blur', releaseAllActiveNotes);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [started, handlePlayNote, handleReleaseNote]);
+  }, [started, handlePlayNote, handleReleaseNote, releaseAllActiveNotes]);
+
+  const handleMetronomeChange = useCallback((partial: Partial<MetronomeConfig>) => {
+    audioEngine.setMetronome(partial);
+    setMetronome(audioEngine.getMetronomeConfig());
+  }, []);
+
+  const handleToggleRecord = useCallback(() => {
+    if (isRecording) {
+      sessionRecorder.stop();
+      setIsRecording(false);
+      const count = sessionRecorder.getNoteCount();
+      setHasRecording(count > 0);
+      notify(count > 0 ? 'success' : 'info', count > 0 ? `Gravação salva (${count} notas).` : 'Gravação vazia descartada.');
+    } else {
+      sessionRecorder.start();
+      setIsRecording(true);
+      setIsPlayingRecording(false);
+      notify('info', 'Gravando sessão... toque no piano!');
+    }
+  }, [isRecording, notify]);
+
+  const handleTogglePlayRecording = useCallback(() => {
+    if (isPlayingRecording) {
+      sessionRecorder.stopPlayback();
+      releaseAllActiveNotes();
+      setIsPlayingRecording(false);
+    } else {
+      setIsPlayingRecording(true);
+      sessionRecorder.play({
+        onNoteOn: (note, vel) => handlePlayNote(note, vel),
+        onNoteOff: (note) => handleReleaseNote(note),
+        onSustain: (down) => audioEngine.setSustainPedal(down),
+        onEnd: () => {
+          setIsPlayingRecording(false);
+          releaseAllActiveNotes();
+        }
+      });
+    }
+  }, [handlePlayNote, handleReleaseNote, isPlayingRecording, releaseAllActiveNotes]);
+
+  const handleExportMidi = useCallback(() => {
+    if (!sessionRecorder.hasRecording()) return;
+    const blob = sessionRecorder.exportMidiBlob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `virtual-piano-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.mid`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('success', 'Arquivo MIDI (.mid) exportado!');
+  }, [notify]);
+
+  const handleSendNotepadToTrainer = useCallback((sheetText: string) => {
+    const song = parseVirtualPianoSheet(sheetText, 'Partitura do Notepad', 96);
+    if (song.notes.length === 0) {
+      notify('error', 'Nenhuma tecla válida de Virtual Piano encontrada no Notepad.');
+      return;
+    }
+    trainer.addCustomSong(song);
+    setShowTrainer(true);
+    if (sculptureMode) setSculptureMode(false);
+    setVisualMode('2d');
+    notify('success', `Partitura enviada ao Modo Treino (${song.notes.length} notas).`);
+  }, [notify, sculptureMode, trainer]);
+
+  const handleSendNotepadToSheet = useCallback((sheetText: string) => {
+    if (!sheetText.trim()) return;
+    sheetFollower.loadSheet(sheetText, 'Partitura do Notepad');
+    sheetFollower.setEnabled(true);
+    setShowNotepad(false);
+    notify('success', 'Partitura aberta no modo Sheet Interativo!');
+  }, [notify, sheetFollower]);
+
+  const handleCloseSheetFollower = useCallback(() => {
+    sheetFollower.setEnabled(false);
+  }, [sheetFollower]);
+
+  const handleToggleSheetFollower = useCallback(() => {
+    sheetFollower.setEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        setShowNotepad(false);
+        setShowTrainer(false);
+      }
+      return next;
+    });
+  }, [sheetFollower]);
+
+  const cycleKeyLabelMode = useCallback(() => {
+    setKeyLabelMode((prev) => {
+      const next: KeyLabelMode = prev === 'note' ? 'pc' : prev === 'pc' ? 'none' : 'note';
+      localStorage.setItem('vp_keyLabelMode', next);
+      return next;
+    });
+  }, []);
+
+  const combinedWaitingNotes = useMemo(() => {
+    const merged = new Set<string>();
+    trainer.waitingNotes.forEach((n) => merged.add(n));
+    sheetFollower.expectedNotes.forEach((n) => merged.add(n));
+    return merged;
+  }, [sheetFollower.expectedNotes, trainer.waitingNotes]);
 
   return (
     <>
       <Overlay
-        onStart={async () => {
-          setStarted(true);
-        }}
+        onStart={() => setStarted(true)}
         started={started}
-        onOpenNotepad={() => setShowNotepad(true)}
+        loadingState={loadingState}
+        onOpenNotepad={() => setShowNotepad((prev) => !prev)}
+        showNotepad={showNotepad}
+        onToggleSheetFollower={handleToggleSheetFollower}
+        showSheetFollower={sheetFollower.enabled}
+        onToggleTrainer={() => setShowTrainer((prev) => !prev)}
+        showTrainer={showTrainer}
+        zenMode={zenMode}
+        onToggleZenMode={() => setZenMode((prev) => !prev)}
         sculptureMode={sculptureMode}
-        onToggleSculptureMode={() => setSculptureMode(!sculptureMode)}
+        onToggleSculptureMode={() => setSculptureMode((prev) => !prev)}
         sculptureType={sculptureType}
         onSculptureTypeChange={setSculptureType}
         bloomIntensity={bloomIntensity}
@@ -221,14 +455,19 @@ function App() {
         onExplosionChange={setExplosionForce}
         spikeColorMode={spikeColorMode}
         onSpikeColorModeChange={setSpikeColorMode}
+        spikeSpectrum={spikeSpectrum}
+        onSpikeSpectrumChange={setSpikeSpectrum}
         spikeColor={spikeColor}
         onSpikeColorChange={setSpikeColor}
         visualMode={visualMode}
-        onToggleVisualMode={() => {
-          const next = visualMode === '2d' ? '3d' : '2d';
-          setVisualMode(next);
-          localStorage.setItem('vp_visualMode', next);
+        onSetVisualMode={(mode) => {
+          setVisualMode(mode);
+          localStorage.setItem('vp_visualMode', mode);
         }}
+        cameraPreset={cameraPreset}
+        onCameraPresetChange={setCameraPreset}
+        keyLabelMode={keyLabelMode}
+        onCycleKeyLabelMode={cycleKeyLabelMode}
         vjEnabled={vjEnabled}
         onToggleVj={() => {
           const next = !vjEnabled;
@@ -245,9 +484,89 @@ function App() {
           setVjMode(value);
           localStorage.setItem('vp_vjMode', value);
         }}
-        onUploadAudio={() => { }} // Now unused but kept for prop satisfaction or future use
+        transpose={transpose}
+        onTransposeChange={setTranspose}
+        metronome={metronome}
+        onMetronomeChange={handleMetronomeChange}
+        isRecording={isRecording}
+        isPlayingRecording={isPlayingRecording}
+        hasRecording={hasRecording}
+        onToggleRecord={handleToggleRecord}
+        onTogglePlayRecording={handleTogglePlayRecording}
+        onExportMidi={handleExportMidi}
+        onNotify={notify}
       />
-      {started && showNotepad && <Notepad onClose={() => setShowNotepad(false)} />}
+
+      {started && (
+        <MusicalHud
+          activeNotes={activeNotes}
+          sustainActive={sustainActive}
+          transpose={transpose}
+          midiDevices={midiDevices}
+          metronomeEnabled={metronome.enabled}
+          metronomeBeat={metronomeBeat}
+          metronomeBeatsPerBar={metronome.beatsPerBar}
+          isRecording={isRecording}
+          trainerMode={trainer.mode}
+          trainerWaitingNotes={trainer.waitingNotes}
+          trainerStreak={trainer.streak}
+          trainerHitCount={trainer.hitCount}
+          trainerTotalNotes={trainer.selectedSong.notes.length}
+          zenMode={zenMode}
+        />
+      )}
+
+      <AnimatePresence>
+        {started && showTrainer && !zenMode && (
+          <TrainerDrawer
+            songs={trainer.songs}
+            selectedSong={trainer.selectedSong}
+            mode={trainer.mode}
+            isPlaying={trainer.isPlaying}
+            currentTime={trainer.currentTime}
+            speed={trainer.speed}
+            onSelectSong={trainer.selectSong}
+            onAddCustomSong={trainer.addCustomSong}
+            onModeChange={(m) => {
+              trainer.setMode(m);
+              if (m !== 'off' && sculptureMode) setSculptureMode(false);
+            }}
+            onTogglePlay={trainer.togglePlay}
+            onStop={trainer.stop}
+            onSeek={trainer.seek}
+            onSpeedChange={trainer.setSpeed}
+            onClose={() => setShowTrainer(false)}
+            onNotify={notify}
+          />
+        )}
+      </AnimatePresence>
+
+      {started && sheetFollower.enabled && !zenMode && (
+        <SheetFollowerPanel
+          title={sheetFollower.sheetTitle}
+          rawSheet={sheetFollower.rawSheet}
+          tokens={sheetFollower.tokens}
+          cursor={sheetFollower.cursor}
+          chordMatchedNotes={sheetFollower.chordMatchedNotes}
+          stats={sheetFollower.stats}
+          onLoadSheet={sheetFollower.loadSheet}
+          onReset={sheetFollower.reset}
+          onJumpTo={sheetFollower.jumpTo}
+          onClose={handleCloseSheetFollower}
+          isAutoPlaying={sheetFollower.isAutoPlaying}
+          autoPlayBpm={sheetFollower.autoPlayBpm}
+          onAutoPlayBpmChange={sheetFollower.setAutoPlayBpm}
+          onToggleAutoPlay={sheetFollower.toggleAutoPlay}
+        />
+      )}
+
+      {started && showNotepad && !zenMode && (
+        <Notepad
+          onClose={() => setShowNotepad(false)}
+          onSendToTrainer={handleSendNotepadToTrainer}
+          onSendToSheet={handleSendNotepadToSheet}
+        />
+      )}
 
       {started && !sculptureMode && visualMode === '2d' && (
         <PianoRoll2D
@@ -256,6 +575,12 @@ function App() {
           vjEnabled={vjEnabled}
           vjIntensity={vjIntensity}
           vjMode={vjMode}
+          keyLabelMode={keyLabelMode}
+          zenMode={zenMode}
+          trainerMode={trainer.mode}
+          trainerNotes={trainer.selectedSong.notes}
+          trainerCurrentTime={trainer.currentTime}
+          trainerWaitingNotes={combinedWaitingNotes}
           onPlayNote={handlePlayNote}
           onReleaseNote={handleReleaseNote}
         />
@@ -264,21 +589,52 @@ function App() {
       {started && !sculptureMode && visualMode === '3d' && (
         <Scene
           activeNotes={activeNotes}
+          waitingNotes={combinedWaitingNotes}
           playedNotes={playedNotes}
+          cameraPreset={cameraPreset}
           onPlayNote={handlePlayNote}
           onReleaseNote={handleReleaseNote}
         />
       )}
 
       {started && sculptureMode && (
-        <Canvas camera={{ position: [0, 15, 30], fov: 45 }} shadows>
+        <Canvas
+          camera={{ position: [0, 15, 30], fov: 45 }}
+          dpr={[1, 1.25]}
+          gl={{ antialias: false, powerPreference: 'high-performance' }}
+        >
           <color attach="background" args={['#010103']} />
           {sculptureType === 'cubes' && <fog attach="fog" args={['#010103', 10, 60]} />}
           <ambientLight intensity={0.3} />
           <directionalLight position={[10, 20, 10]} intensity={1.5} castShadow />
 
-          {sculptureType === 'cubes' && <SoundSculpture musicUrl={null} cameraDistance={cameraDistance} gravityStrength={gravityStrength} explosionForce={explosionForce} />}
-          {sculptureType === 'sphere' && <SpikeSphere colorMode={spikeColorMode} baseColor={spikeColor} />}
+          {sculptureType === 'cubes' && (
+            <SoundSculpture
+              musicUrl={null}
+              cameraDistance={cameraDistance}
+              gravityStrength={gravityStrength}
+              explosionForce={explosionForce}
+              spectrumPalette={spikeSpectrum}
+              activeNotes={activeNotes}
+              transpose={transpose}
+            />
+          )}
+          {sculptureType === 'sphere' && (
+            <SpikeSphere
+              colorMode={spikeColorMode}
+              baseColor={spikeColor}
+              spectrumPalette={spikeSpectrum}
+              activeNotes={activeNotes}
+              transpose={transpose}
+            />
+          )}
+          {sculptureType === 'helix' && (
+            <HarmonicHelix
+              spectrumPalette={spikeSpectrum}
+              activeNotes={activeNotes}
+              transpose={transpose}
+            />
+          )}
           {sculptureType === 'stars' && <ShootingStars />}
 
           <OrbitControls
@@ -288,15 +644,17 @@ function App() {
             minDistance={10}
             maxDistance={80}
           />
-          <EffectComposer enableNormalPass={false}>
-            <Bloom luminanceThreshold={0.2} mipmapBlur intensity={bloomIntensity} />
+          <EffectComposer enableNormalPass={false} multisampling={0}>
+            <Bloom luminanceThreshold={0.25} mipmapBlur intensity={bloomIntensity} />
             <ChromaticAberration
               blendFunction={BlendFunction.NORMAL}
-              offset={new THREE.Vector2(0.002, 0.002)}
+              offset={CHROMATIC_OFFSET}
             />
           </EffectComposer>
         </Canvas>
       )}
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </>
   );
 }

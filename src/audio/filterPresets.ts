@@ -1,0 +1,331 @@
+export type ImpulseProfile = 'none' | 'room' | 'plate' | 'hall';
+
+export type AudioFilterPreset = {
+    id: string;
+    name: string;
+    eq: {
+        low: number;
+        mid: number;
+        high: number;
+    };
+    filterFrequency: number;
+    reverbBoost: number;
+    delayWet: number;
+    delayFeedback: number;
+    chorusWet: number;
+    chorusDepth: number;
+    distortionWet: number;
+    distortionAmount: number;
+    width?: number;
+    impulse?: ImpulseProfile;
+    convolverWet?: number;
+    multibandAmount?: number;
+    velocityCurve?: number;
+    velocityGain?: number;
+    humanize?: number;
+    releaseDelay?: number;
+};
+
+export const AVAILABLE_FILTER_PRESETS: AudioFilterPreset[] = [
+    {
+        id: 'natural',
+        name: 'Natural',
+        eq: { low: 0, mid: 0, high: 0 },
+        filterFrequency: 20000,
+        reverbBoost: 0,
+        delayWet: 0,
+        delayFeedback: 0.08,
+        chorusWet: 0,
+        chorusDepth: 0,
+        distortionWet: 0,
+        distortionAmount: 0
+    },
+    {
+        id: 'studio-clean',
+        name: 'Pro Studio Clean',
+        eq: { low: -0.5, mid: 0.3, high: 1.8 },
+        filterFrequency: 18000,
+        reverbBoost: -0.04,
+        delayWet: 0,
+        delayFeedback: 0.08,
+        chorusWet: 0,
+        chorusDepth: 0,
+        distortionWet: 0.02,
+        distortionAmount: 0.03,
+        width: 0.54,
+        impulse: 'room',
+        convolverWet: 0.018,
+        multibandAmount: 0.34,
+        velocityCurve: 0.9,
+        velocityGain: 0.98,
+        humanize: 0.08,
+        releaseDelay: 0.08
+    },
+    {
+        id: 'soft-felt-pro',
+        name: 'Pro Soft Felt',
+        eq: { low: 4, mid: -1.8, high: -15 },
+        filterFrequency: 850,
+        reverbBoost: 0.06,
+        delayWet: 0,
+        delayFeedback: 0.08,
+        chorusWet: 0,
+        chorusDepth: 0,
+        distortionWet: 0,
+        distortionAmount: 0,
+        width: 0.58,
+        impulse: 'room',
+        convolverWet: 0.065,
+        multibandAmount: 0.28,
+        velocityCurve: 0.76,
+        velocityGain: 0.94,
+        humanize: 0.1,
+        releaseDelay: 0.14
+    },
+    {
+        id: 'cinematic-wide',
+        name: 'Pro Cinematic Wide',
+        eq: { low: 1, mid: -2, high: -1 },
+        filterFrequency: 6400,
+        reverbBoost: 0.32,
+        delayWet: 0.11,
+        delayFeedback: 0.22,
+        chorusWet: 0.14,
+        chorusDepth: 0.34,
+        distortionWet: 0,
+        distortionAmount: 0,
+        width: 0.78,
+        impulse: 'hall',
+        convolverWet: 0.14,
+        multibandAmount: 0.42,
+        velocityCurve: 0.82,
+        velocityGain: 0.95,
+        humanize: 0.1,
+        releaseDelay: 0.14
+    },
+    {
+        id: 'warm-console',
+        name: 'Pro Warm Console',
+        eq: { low: 2.2, mid: 0.4, high: -3 },
+        filterFrequency: 7800,
+        reverbBoost: 0.02,
+        delayWet: 0.01,
+        delayFeedback: 0.1,
+        chorusWet: 0.02,
+        chorusDepth: 0.1,
+        distortionWet: 0.05,
+        distortionAmount: 0.08,
+        width: 0.56,
+        impulse: 'room',
+        convolverWet: 0.03,
+        multibandAmount: 0.32,
+        velocityCurve: 0.86,
+        velocityGain: 0.98,
+        humanize: 0.1,
+        releaseDelay: 0.1
+    },
+    {
+        id: 'plate-space',
+        name: 'Pro Plate Space',
+        eq: { low: 0, mid: -1.5, high: 0.8 },
+        filterFrequency: 10000,
+        reverbBoost: 0.22,
+        delayWet: 0.04,
+        delayFeedback: 0.12,
+        chorusWet: 0.02,
+        chorusDepth: 0.12,
+        distortionWet: 0,
+        distortionAmount: 0,
+        width: 0.66,
+        impulse: 'plate',
+        convolverWet: 0.12,
+        multibandAmount: 0.36,
+        velocityCurve: 0.84,
+        velocityGain: 0.96,
+        humanize: 0.09,
+        releaseDelay: 0.12
+    },
+    {
+        id: 'felt-cloud',
+        name: 'Pro Felt Cloud',
+        eq: { low: 3.5, mid: -2.4, high: -13 },
+        filterFrequency: 1200,
+        reverbBoost: 0.18,
+        delayWet: 0.06,
+        delayFeedback: 0.18,
+        chorusWet: 0.06,
+        chorusDepth: 0.22,
+        distortionWet: 0,
+        distortionAmount: 0,
+        width: 0.72,
+        impulse: 'hall',
+        convolverWet: 0.1,
+        multibandAmount: 0.34,
+        velocityCurve: 0.72,
+        velocityGain: 0.93,
+        humanize: 0.11,
+        releaseDelay: 0.16
+    },
+    {
+        id: 'night-room',
+        name: 'Pro Night Room',
+        eq: { low: 2, mid: -2, high: -8 },
+        filterFrequency: 2200,
+        reverbBoost: 0.14,
+        delayWet: 0.02,
+        delayFeedback: 0.1,
+        chorusWet: 0,
+        chorusDepth: 0,
+        distortionWet: 0.02,
+        distortionAmount: 0.04,
+        width: 0.52,
+        impulse: 'room',
+        convolverWet: 0.055,
+        multibandAmount: 0.3,
+        velocityCurve: 0.78,
+        velocityGain: 0.95,
+        humanize: 0.08,
+        releaseDelay: 0.12
+    },
+    {
+        id: 'sparkle-air',
+        name: 'Pro Sparkle Air',
+        eq: { low: -2.5, mid: -0.8, high: 8 },
+        filterFrequency: 18000,
+        reverbBoost: 0.08,
+        delayWet: 0.02,
+        delayFeedback: 0.1,
+        chorusWet: 0.03,
+        chorusDepth: 0.1,
+        distortionWet: 0,
+        distortionAmount: 0,
+        width: 0.62,
+        impulse: 'room',
+        convolverWet: 0.035,
+        multibandAmount: 0.32,
+        velocityCurve: 0.9,
+        velocityGain: 0.98,
+        humanize: 0.07,
+        releaseDelay: 0.08
+    },
+    {
+        id: 'analog-echo',
+        name: 'Pro Analog Echo',
+        eq: { low: 0.5, mid: 0.2, high: -4 },
+        filterFrequency: 4800,
+        reverbBoost: 0.07,
+        delayWet: 0.18,
+        delayFeedback: 0.34,
+        chorusWet: 0.03,
+        chorusDepth: 0.12,
+        distortionWet: 0.06,
+        distortionAmount: 0.1,
+        width: 0.6,
+        impulse: 'plate',
+        convolverWet: 0.05,
+        multibandAmount: 0.26,
+        velocityCurve: 0.86,
+        velocityGain: 0.97,
+        humanize: 0.12,
+        releaseDelay: 0.11
+    },
+    {
+        id: 'master-bus',
+        name: 'Pro Master Bus',
+        eq: { low: 0.6, mid: -0.2, high: 1.5 },
+        filterFrequency: 17000,
+        reverbBoost: 0.02,
+        delayWet: 0.01,
+        delayFeedback: 0.1,
+        chorusWet: 0.01,
+        chorusDepth: 0.08,
+        distortionWet: 0.015,
+        distortionAmount: 0.025,
+        width: 0.58,
+        impulse: 'room',
+        convolverWet: 0.025,
+        multibandAmount: 0.55,
+        velocityCurve: 0.88,
+        velocityGain: 0.97,
+        humanize: 0.07,
+        releaseDelay: 0.08
+    },
+    {
+        id: 'tape-warm',
+        name: 'Tape Warm',
+        eq: { low: 2, mid: 1, high: -5 },
+        filterFrequency: 5200,
+        reverbBoost: 0.05,
+        delayWet: 0.03,
+        delayFeedback: 0.16,
+        chorusWet: 0.04,
+        chorusDepth: 0.18,
+        distortionWet: 0.08,
+        distortionAmount: 0.12
+    },
+    {
+        id: 'lofi-room',
+        name: 'Lo-Fi Room',
+        eq: { low: 1, mid: -1, high: -10 },
+        filterFrequency: 2400,
+        reverbBoost: -0.08,
+        delayWet: 0.04,
+        delayFeedback: 0.12,
+        chorusWet: 0.02,
+        chorusDepth: 0.12,
+        distortionWet: 0.16,
+        distortionAmount: 0.22
+    },
+    {
+        id: 'dream-hall',
+        name: 'Dream Hall',
+        eq: { low: 0, mid: -2, high: -2 },
+        filterFrequency: 7200,
+        reverbBoost: 0.28,
+        delayWet: 0.16,
+        delayFeedback: 0.28,
+        chorusWet: 0.08,
+        chorusDepth: 0.24,
+        distortionWet: 0,
+        distortionAmount: 0
+    },
+    {
+        id: 'wide-chorus',
+        name: 'Wide Chorus',
+        eq: { low: -1, mid: 0, high: 2 },
+        filterFrequency: 11000,
+        reverbBoost: 0.12,
+        delayWet: 0.06,
+        delayFeedback: 0.18,
+        chorusWet: 0.22,
+        chorusDepth: 0.48,
+        distortionWet: 0,
+        distortionAmount: 0
+    },
+    {
+        id: 'felt-dark',
+        name: 'Felt Dark',
+        eq: { low: 3, mid: -2, high: -12 },
+        filterFrequency: 1100,
+        reverbBoost: 0.1,
+        delayWet: 0,
+        delayFeedback: 0.08,
+        chorusWet: 0,
+        chorusDepth: 0,
+        distortionWet: 0,
+        distortionAmount: 0
+    },
+    {
+        id: 'bright-glass',
+        name: 'Bright Glass',
+        eq: { low: -2, mid: -1, high: 7 },
+        filterFrequency: 17000,
+        reverbBoost: 0.04,
+        delayWet: 0.02,
+        delayFeedback: 0.1,
+        chorusWet: 0,
+        chorusDepth: 0,
+        distortionWet: 0,
+        distortionAmount: 0
+    }
+];

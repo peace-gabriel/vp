@@ -1,0 +1,343 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    BUILTIN_SHEETS,
+    findNextPlayableIndex,
+    tokenizeVirtualPianoSheet,
+    type SheetToken
+} from '../music/sheetFollower';
+
+const CHORD_WINDOW_MS = 320;
+
+interface UseSheetFollowerOptions {
+    onAutoPlayNote: (note: string, velocity?: number) => void;
+    onAutoReleaseNote: (note: string) => void;
+    onStopAll: () => void;
+}
+
+export function useSheetFollower({
+    onAutoPlayNote,
+    onAutoReleaseNote,
+    onStopAll
+}: UseSheetFollowerOptions) {
+    const [enabled, setEnabled] = useState(false);
+    const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+    const [autoPlayBpm, setAutoPlayBpm] = useState<number>(() => {
+        const stored = Number(localStorage.getItem('vp_sheet_bpm'));
+        return Number.isFinite(stored) && stored >= 30 && stored <= 300 ? stored : 110;
+    });
+    const [rawSheet, setRawSheet] = useState<string>(() => {
+        return localStorage.getItem('vp_sheet_follower_text') ?? BUILTIN_SHEETS[3].sheet;
+    });
+    const [sheetTitle, setSheetTitle] = useState<string>(() => {
+        return localStorage.getItem('vp_sheet_follower_title') ?? BUILTIN_SHEETS[3].title;
+    });
+
+    const [tokens, setTokens] = useState<SheetToken[]>(() => tokenizeVirtualPianoSheet(rawSheet));
+    const [cursor, setCursor] = useState<number>(() => findNextPlayableIndex(tokenizeVirtualPianoSheet(rawSheet), 0));
+    const [chordMatchedNotes, setChordMatchedNotes] = useState<Set<string>>(new Set());
+    const [lastErrorFlash, setLastErrorFlash] = useState(0);
+
+    const tokensRef = useRef(tokens);
+    const cursorRef = useRef(cursor);
+    const chordMatchedRef = useRef<Set<string>>(new Set());
+    const chordStartedAtRef = useRef<number | null>(null);
+    const chordTimeoutRef = useRef<number | null>(null);
+
+    tokensRef.current = tokens;
+    cursorRef.current = cursor;
+
+    const clearChordWindow = useCallback(() => {
+        if (chordTimeoutRef.current !== null) {
+            window.clearTimeout(chordTimeoutRef.current);
+            chordTimeoutRef.current = null;
+        }
+        chordStartedAtRef.current = null;
+        chordMatchedRef.current = new Set();
+        setChordMatchedNotes(new Set());
+    }, []);
+
+    const loadSheet = useCallback((text: string, title = 'Partitura Customizada') => {
+        setIsAutoPlaying(false);
+        clearChordWindow();
+        const parsed = tokenizeVirtualPianoSheet(text);
+        const firstIdx = findNextPlayableIndex(parsed, 0);
+        setRawSheet(text);
+        setSheetTitle(title);
+        setTokens(parsed);
+        setCursor(firstIdx);
+        tokensRef.current = parsed;
+        cursorRef.current = firstIdx;
+        localStorage.setItem('vp_sheet_follower_text', text);
+        localStorage.setItem('vp_sheet_follower_title', title);
+    }, [clearChordWindow]);
+
+    const reset = useCallback(() => {
+        setIsAutoPlaying(false);
+        onStopAll();
+        clearChordWindow();
+        setTokens((prev) => {
+            const next = prev.map((tok) =>
+                tok.kind === 'note' || tok.kind === 'chord' ? { ...tok, status: 'pending' as const } : tok
+            );
+            tokensRef.current = next;
+            const firstIdx = findNextPlayableIndex(next, 0);
+            cursorRef.current = firstIdx;
+            setCursor(firstIdx);
+            return next;
+        });
+    }, [clearChordWindow, onStopAll]);
+
+    const jumpTo = useCallback((index: number) => {
+        clearChordWindow();
+        const currentTokens = tokensRef.current;
+        const target = findNextPlayableIndex(currentTokens, index);
+        setTokens((prev) => {
+            const next = prev.map((tok, i) => {
+                if (tok.kind !== 'note' && tok.kind !== 'chord') return tok;
+                if (i >= target) return { ...tok, status: 'pending' as const };
+                return tok;
+            });
+            tokensRef.current = next;
+            return next;
+        });
+        cursorRef.current = target;
+        setCursor(target);
+    }, [clearChordWindow]);
+
+    const advanceWithStatus = useCallback((index: number, status: 'hit' | 'miss') => {
+        clearChordWindow();
+        setTokens((prev) => {
+            const next = prev.map((tok, i) => {
+                if (i === index && (tok.kind === 'note' || tok.kind === 'chord')) {
+                    return { ...tok, status };
+                }
+                return tok;
+            });
+            tokensRef.current = next;
+            return next;
+        });
+
+        if (status === 'miss') {
+            setLastErrorFlash((c) => c + 1);
+        }
+
+        const nextIdx = findNextPlayableIndex(tokensRef.current, index + 1);
+        cursorRef.current = nextIdx;
+        setCursor(nextIdx);
+    }, [clearChordWindow]);
+
+    /**
+     * Called whenever the user presses a note (via PC keyboard, mouse, or MIDI).
+     * - Single note token: exact match -> green & advance; wrong note -> red & advance.
+     * - Chord token [ep]: all chord notes must be pressed together (within CHORD_WINDOW_MS) -> green & advance;
+     *   pressing a wrong note or failing to complete the chord in time -> red & advance.
+     */
+    const handleNotePlayed = useCallback((note: string, currentlyHeldNotes: Set<string>) => {
+        if (!enabled) return;
+
+        const idx = cursorRef.current;
+        const currentTokens = tokensRef.current;
+        if (idx >= currentTokens.length) return;
+
+        const token = currentTokens[idx];
+        if (token.kind !== 'note' && token.kind !== 'chord') return;
+
+        // Single note
+        if (token.notes.length === 1) {
+            if (token.notes[0] === note) {
+                advanceWithStatus(idx, 'hit');
+            } else {
+                advanceWithStatus(idx, 'miss');
+            }
+            return;
+        }
+
+        // Chord token (e.g. [ep])
+        const expectedSet = new Set(token.notes);
+        if (!expectedSet.has(note)) {
+            // Wrong note pressed during chord -> mark red and continue to next token
+            advanceWithStatus(idx, 'miss');
+            return;
+        }
+
+        const now = performance.now();
+        if (chordStartedAtRef.current === null || now - chordStartedAtRef.current > CHORD_WINDOW_MS) {
+            chordStartedAtRef.current = now;
+            chordMatchedRef.current = new Set();
+        }
+
+        // Include both newly pressed note and any currently held notes that belong to the chord
+        chordMatchedRef.current.add(note);
+        currentlyHeldNotes.forEach((held) => {
+            if (expectedSet.has(held)) chordMatchedRef.current.add(held);
+        });
+
+        const matchedCopy = new Set(chordMatchedRef.current);
+        setChordMatchedNotes(matchedCopy);
+
+        const allMatched = token.notes.every((n) => matchedCopy.has(n));
+        if (allMatched) {
+            advanceWithStatus(idx, 'hit');
+            return;
+        }
+
+        // If the user doesn't press the remaining notes of the chord within CHORD_WINDOW_MS,
+        // mark as miss (red) and move on automatically so it feels responsive like Virtual Piano
+        if (chordTimeoutRef.current !== null) {
+            window.clearTimeout(chordTimeoutRef.current);
+        }
+        chordTimeoutRef.current = window.setTimeout(() => {
+            if (cursorRef.current === idx && chordMatchedRef.current.size < token.notes.length) {
+                advanceWithStatus(idx, 'miss');
+            }
+        }, CHORD_WINDOW_MS);
+    }, [advanceWithStatus, enabled]);
+
+    const stats = useMemo(() => {
+        let total = 0;
+        let hits = 0;
+        let misses = 0;
+        for (const tok of tokens) {
+            if (tok.kind === 'note' || tok.kind === 'chord') {
+                total += 1;
+                if (tok.status === 'hit') hits += 1;
+                else if (tok.status === 'miss') misses += 1;
+            }
+        }
+        const attempted = hits + misses;
+        const accuracy = attempted > 0 ? Math.round((hits / attempted) * 100) : 100;
+        const finished = total > 0 && cursor >= tokens.length;
+        return { total, hits, misses, accuracy, finished };
+    }, [cursor, tokens]);
+
+    const expectedNotes = useMemo(() => {
+        if (!enabled) return new Set<string>();
+        const tok = tokens[cursor];
+        if (!tok || (tok.kind !== 'note' && tok.kind !== 'chord')) return new Set<string>();
+        return new Set(tok.notes);
+    }, [cursor, enabled, tokens]);
+
+    const handleSetBpm = useCallback((bpm: number) => {
+        const clamped = Math.max(30, Math.min(300, Math.round(bpm) || 110));
+        setAutoPlayBpm(clamped);
+        localStorage.setItem('vp_sheet_bpm', String(clamped));
+    }, []);
+
+    const stopAutoPlay = useCallback(() => {
+        setIsAutoPlaying(false);
+        onStopAll();
+    }, [onStopAll]);
+
+    const toggleAutoPlay = useCallback(() => {
+        setIsAutoPlaying((prev) => {
+            if (prev) {
+                onStopAll();
+                return false;
+            }
+            if (cursorRef.current >= tokensRef.current.length) {
+                // Restart from beginning if already finished
+                const next = tokensRef.current.map((tok) =>
+                    tok.kind === 'note' || tok.kind === 'chord' ? { ...tok, status: 'pending' as const } : tok
+                );
+                tokensRef.current = next;
+                setTokens(next);
+                const firstIdx = findNextPlayableIndex(next, 0);
+                cursorRef.current = firstIdx;
+                setCursor(firstIdx);
+            }
+            return true;
+        });
+    }, [onStopAll]);
+
+    // Stop autoplay automatically if Sheet panel is closed
+    useEffect(() => {
+        if (!enabled && isAutoPlaying) {
+            setIsAutoPlaying(false);
+            onStopAll();
+        }
+    }, [enabled, isAutoPlaying, onStopAll]);
+
+    // Sheet Auto-Play scheduler driven by autoPlayBpm
+    useEffect(() => {
+        if (!isAutoPlaying || !enabled) return;
+
+        let cancelled = false;
+        const timers: number[] = [];
+
+        const scheduleNextStep = () => {
+            if (cancelled) return;
+
+            const idx = cursorRef.current;
+            const list = tokensRef.current;
+            if (idx >= list.length) {
+                setIsAutoPlaying(false);
+                onStopAll();
+                return;
+            }
+
+            const tok = list[idx];
+            if (tok.kind !== 'note' && tok.kind !== 'chord') {
+                const nextPlayable = findNextPlayableIndex(list, idx + 1);
+                cursorRef.current = nextPlayable;
+                setCursor(nextPlayable);
+                const t = window.setTimeout(scheduleNextStep, 40);
+                timers.push(t);
+                return;
+            }
+
+            // Play all notes in this token (chord or single note)
+            const baseStepMs = Math.max(85, Math.round((60 / autoPlayBpm / 2) * 1000));
+            const holdMs = Math.max(70, Math.round(baseStepMs * 0.85));
+
+            tok.notes.forEach((n) => onAutoPlayNote(n, 0.8));
+            const relTimer = window.setTimeout(() => {
+                tok.notes.forEach((n) => onAutoReleaseNote(n));
+            }, holdMs);
+            timers.push(relTimer);
+
+            // Check if there is a bar '|' or newline between this token and the next playable token for natural phrasing
+            let extraPauseFactor = 1;
+            const nextPlayable = findNextPlayableIndex(list, idx + 1);
+            for (let k = idx + 1; k < nextPlayable; k++) {
+                if (list[k].kind === 'bar' || list[k].kind === 'newline') {
+                    extraPauseFactor += 0.45;
+                }
+            }
+
+            advanceWithStatus(idx, 'hit');
+
+            const nextDelay = Math.round(baseStepMs * Math.min(2.2, extraPauseFactor));
+            const nextTimer = window.setTimeout(scheduleNextStep, nextDelay);
+            timers.push(nextTimer);
+        };
+
+        scheduleNextStep();
+
+        return () => {
+            cancelled = true;
+            timers.forEach((id) => window.clearTimeout(id));
+        };
+    }, [advanceWithStatus, autoPlayBpm, enabled, isAutoPlaying, onAutoPlayNote, onAutoReleaseNote, onStopAll]);
+
+    return {
+        enabled,
+        setEnabled,
+        isAutoPlaying,
+        autoPlayBpm,
+        setAutoPlayBpm: handleSetBpm,
+        toggleAutoPlay,
+        stopAutoPlay,
+        rawSheet,
+        sheetTitle,
+        tokens,
+        cursor,
+        chordMatchedNotes,
+        expectedNotes,
+        stats,
+        lastErrorFlash,
+        loadSheet,
+        reset,
+        jumpTo,
+        handleNotePlayed
+    };
+}
