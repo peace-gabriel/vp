@@ -620,19 +620,9 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
 
                         <button
                             type="button"
-                            className={`btn compact-toggle ${violinEntryIndex !== null ? 'active' : ''}`}
-                            onClick={onMarkViolinEntry}
-                            style={{ minHeight: '30px', padding: '0.26rem 0.58rem', fontSize: '0.73rem' }}
-                            title="Clique em qualquer nota da partitura e depois aqui para definir exatamente onde o violino deve entrar"
-                        >
-                            🎻 Violino entra aqui
-                        </button>
-
-                        <button
-                            type="button"
                             className={`icon-btn ${showAdvancedSync ? 'active' : ''}`}
                             onClick={() => setShowAdvancedSync((v) => !v)}
-                            title="Ajustes avançados (trocar faixa MP3, BPM, 1/8 vs 1/16, Offset)"
+                            title="Ajustes avançados (trocar faixa MP3, BPM, 1/8 vs 1/16, Offset, marcar entrada do violino)"
                         >
                             <SlidersHorizontal size={14} />
                         </button>
@@ -728,6 +718,14 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                                         />
                                         <span>s</span>
                                     </div>
+                                    <button
+                                        type="button"
+                                        className="btn compact-toggle"
+                                        style={{ minHeight: '26px', padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}
+                                        onClick={onMarkViolinEntry}
+                                    >
+                                        🎻 Marcar entrada aqui
+                                    </button>
                                     <button
                                         type="button"
                                         className="btn compact-toggle"

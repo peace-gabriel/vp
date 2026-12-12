@@ -36,34 +36,41 @@ export type BuiltinSheetPreset = {
     defaultSpeed?: number;
     defaultTranspose?: number;
     defaultBackingPresetId?: string;
+    defaultViolinEntryNoteNumber?: number; // 0-based playable note index where violin enters
 };
 
 export const BUILTIN_SHEETS: BuiltinSheetPreset[] = [
     {
         id: 'experience-duet',
         title: '🎻 Experience — Piano + Violino',
-        composer: '68 BPM · Intro Piano (4.5s) → Violino',
+        composer: 'Intro Piano (7 linhas) → Violino na linha 8',
         defaultBpm: 68,
-        defaultStepsPerBeat: 2, // 1/8 = 0.44s per step (~2.2 notes/sec, comfortable & musical)
-        defaultOffsetSec: 0,
+        defaultStepsPerBeat: 2,
+        defaultOffsetSec: 20.2,
         defaultSpeed: 1,
         defaultTranspose: -3,
         defaultBackingPresetId: 'experience-violin',
-        sheet: `Transpose -3 · Intro Piano Solo (o violino entra na linha 3)
-[ef] s u s f
-[tf] s u s f
-[60t] u f u s u f u
-[8wt] u f u s u f u
-[0wr] a f u s a f u
-[qet] u f u s u f u
-[60t] u f u s u f u
-[8wt] u f u s u f u
-[0wr] a f u s a f u
-[qet] u f u s u f u
-[60ts] u f u s u f u
-[8wts] u f u s u f u
-[0wrs] a f u s a f u
-[qets] u f u s u f u`
+        defaultViolinEntryNoteNumber: 56, // Exact start of line 8: [ef] s u s f...
+        sheet: `Transpose -3 · Intro Piano Solo (o violino entra na linha 8)
+[tf] o [sf] o [tg] o [sf] o
+[0f] r [of] r [0g] r [of] r
+[qf] t [pd] t [qf] t [pg] t
+[ef] u [pf] u [eg] u [pf] [us] d
+[tf] o [sf] o [tg] o [sf] o
+[0f] r [of] r [0g] r [of] r
+[qf] t [pd] t [qs] t [ed]
+[ef] s u s f s u s f s u s f s u s
+[tf] s u s f s u s f s u s f s u s
+[uf] a u a f a u a f a u a f a u a
+[if] s i s d s i s f s i s g s i u
+[60ts] u f u s u f u s u f u s u f u
+[8wts] u f u s u f u s u f u s u f u
+[0wrs] a f u s a f u s a f u s a f u
+[qets] u f u s u f u s u f u s u f u
+[60ts] u f u s u f u s u f u s u f u
+[8wts] u f u s u f u s u f u s u f u
+[0wrs] a f u s a f u s a f u s a f u
+[qets] u f u s u f u s u f u s u f u`
     },
     {
         id: 'neoclassical-duet',

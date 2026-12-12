@@ -423,6 +423,7 @@ function App() {
     if (preset.defaultOffsetSec !== undefined) sheetFollower.setBackingOffsetSec(preset.defaultOffsetSec);
     if (preset.defaultSpeed !== undefined) sheetFollower.setBackingSpeed(preset.defaultSpeed);
     if (preset.defaultBackingPresetId) sheetFollower.selectBackingPreset(preset.defaultBackingPresetId);
+    sheetFollower.setViolinEntryByPlayableOrder(preset.defaultViolinEntryNoteNumber ?? null);
     if (preset.defaultTranspose !== undefined) {
       setTranspose(preset.defaultTranspose);
       audioEngine.setTranspose(preset.defaultTranspose);

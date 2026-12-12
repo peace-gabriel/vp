@@ -500,6 +500,32 @@ export function useSheetFollower({
         return { index: idx, entrySec, offsetSec: computedOffset };
     }, [backingSource]);
 
+    const setViolinEntryByPlayableOrder = useCallback((playableOrder: number | null) => {
+        if (playableOrder === null) {
+            setViolinEntryIndex(null);
+            localStorage.removeItem('vp_sheet_violin_entry_idx');
+            return;
+        }
+        let count = 0;
+        let foundIdx: number | null = null;
+        for (let i = 0; i < tokensRef.current.length; i++) {
+            const t = tokensRef.current[i];
+            if (t.kind === 'note' || t.kind === 'chord') {
+                if (count === playableOrder) {
+                    foundIdx = i;
+                    break;
+                }
+                count += 1;
+            }
+        }
+        setViolinEntryIndex(foundIdx);
+        if (foundIdx !== null) {
+            localStorage.setItem('vp_sheet_violin_entry_idx', String(foundIdx));
+        } else {
+            localStorage.removeItem('vp_sheet_violin_entry_idx');
+        }
+    }, []);
+
     const clearViolinEntry = useCallback(() => {
         setViolinEntryIndex(null);
         localStorage.removeItem('vp_sheet_violin_entry_idx');
@@ -687,6 +713,7 @@ export function useSheetFollower({
         setBackingOffsetSec,
         setBackingSpeed,
         markViolinEntryAtCursor,
+        setViolinEntryByPlayableOrder,
         clearViolinEntry,
         autoFitBpmToTrack,
         selectBackingPreset,
