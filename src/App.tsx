@@ -24,6 +24,7 @@ import { audioEngine, type LoadingState, type MetronomeConfig } from './audio/Pi
 import { midiManager, type MidiDeviceInfo } from './audio/MidiManager';
 import { sessionRecorder } from './audio/Recorder';
 import { parseVirtualPianoSheet } from './music/sheetParser';
+import { BUILTIN_SHEETS } from './music/sheetFollower';
 import { useTrainer } from './hooks/useTrainer';
 import { useSheetFollower } from './hooks/useSheetFollower';
 import type { PlayedNote } from './components/canvas/NoteColumns';
@@ -413,6 +414,23 @@ function App() {
     }
   }, [notify, sheetFollower]);
 
+  const handleSelectSheetPreset = useCallback((presetId: string) => {
+    const preset = BUILTIN_SHEETS.find((s) => s.id === presetId);
+    if (!preset) return;
+    sheetFollower.loadSheet(preset.sheet, preset.title);
+    if (preset.defaultBpm !== undefined) sheetFollower.setAutoPlayBpm(preset.defaultBpm);
+    if (preset.defaultStepsPerBeat !== undefined) sheetFollower.setStepsPerBeat(preset.defaultStepsPerBeat);
+    if (preset.defaultOffsetSec !== undefined) sheetFollower.setBackingOffsetSec(preset.defaultOffsetSec);
+    if (preset.defaultSpeed !== undefined) sheetFollower.setBackingSpeed(preset.defaultSpeed);
+    if (preset.defaultBackingPresetId) sheetFollower.selectBackingPreset(preset.defaultBackingPresetId);
+    if (preset.defaultTranspose !== undefined) {
+      setTranspose(preset.defaultTranspose);
+      audioEngine.setTranspose(preset.defaultTranspose);
+      localStorage.setItem('vp_transpose', JSON.stringify(preset.defaultTranspose));
+    }
+    notify('success', `Preset carregado: ${preset.title}`);
+  }, [notify, sheetFollower]);
+
   const handleAutoFitBpm = useCallback(() => {
     const res = sheetFollower.autoFitBpmToTrack();
     if (res) {
@@ -569,6 +587,7 @@ function App() {
           chordMatchedNotes={sheetFollower.chordMatchedNotes}
           stats={sheetFollower.stats}
           onLoadSheet={sheetFollower.loadSheet}
+          onSelectPreset={handleSelectSheetPreset}
           onReset={sheetFollower.reset}
           onJumpTo={sheetFollower.jumpTo}
           onClose={handleCloseSheetFollower}

@@ -42,6 +42,7 @@ interface SheetFollowerPanelProps {
         finished: boolean;
     };
     onLoadSheet: (text: string, title?: string) => void;
+    onSelectPreset: (presetId: string) => void;
     onReset: () => void;
     onJumpTo: (index: number) => void;
     onClose: () => void;
@@ -200,6 +201,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     chordMatchedNotes,
     stats,
     onLoadSheet,
+    onSelectPreset,
     onReset,
     onJumpTo,
     onClose,
@@ -439,7 +441,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                         onChange={(e) => {
                             const preset = BUILTIN_SHEETS.find((s) => s.title === e.target.value);
                             if (preset) {
-                                onLoadSheet(preset.sheet, preset.title);
+                                onSelectPreset(preset.id);
                                 lastScrolledLineYRef.current = -1;
                                 setEditing(false);
                             }

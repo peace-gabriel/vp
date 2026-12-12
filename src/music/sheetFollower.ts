@@ -30,13 +30,47 @@ export type BuiltinSheetPreset = {
     title: string;
     composer: string;
     sheet: string;
+    defaultBpm?: number;
+    defaultStepsPerBeat?: 2 | 4;
+    defaultOffsetSec?: number;
+    defaultSpeed?: number;
+    defaultTranspose?: number;
+    defaultBackingPresetId?: string;
 };
 
 export const BUILTIN_SHEETS: BuiltinSheetPreset[] = [
     {
+        id: 'experience-duet',
+        title: '🎻 Experience — Dueto Calibrado (0.75x)',
+        composer: '80 BPM · 1/16 · Tr -3',
+        defaultBpm: 80,
+        defaultStepsPerBeat: 4,
+        defaultOffsetSec: 0,
+        defaultSpeed: 0.75,
+        defaultTranspose: -3,
+        defaultBackingPresetId: 'experience-violin',
+        sheet: `Transpose -3
+[ef] s u s f s u s f s u s f s u s
+[tf] s u s f s u s f s u s f s u s
+[uf] a u a f a u a f a u a f a u a
+[if] s i s d s i s f s i s g s i u
+[60ts] u f u s u f u s u f u s u f u
+[8wts] u f u s u f u s u f u s u f u
+[0wrs] a f u s a f u s a f u s a f u
+[qets] u f u s u f u s u f u s u f u
+[60ts] u f u s u f u s u f u s u f u
+[8wts] u f u s u f u s u f u s u f u
+[0wrs] a f u s a f u s a f u s a f u
+[qets] u f u s u f u s u f u s u f u`
+    },
+    {
         id: 'neoclassical-duet',
         title: 'Dueto Neoclássico (Piano + Violino)',
         composer: 'Prática com Violino',
+        defaultBpm: 90,
+        defaultStepsPerBeat: 2,
+        defaultSpeed: 1,
+        defaultTranspose: 0,
         sheet: `[ep] u [tp] u [ep] u [tp] u
 [wo] u [to] u [wo] u [to] u
 [wo] u [ro] u [wo] u [ro] u
