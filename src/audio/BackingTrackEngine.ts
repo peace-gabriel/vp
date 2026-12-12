@@ -76,6 +76,10 @@ class BackingTrackEngine {
         return this.offsetSec;
     }
 
+    public getPlaybackRate(): number {
+        return this.playbackRate;
+    }
+
     /**
      * Returns the exact sheet-space time (in seconds) locked to the real HTMLAudioElement clock
      * when playing an MP3/WAV track, preventing any drift between audio and Pacemaker.

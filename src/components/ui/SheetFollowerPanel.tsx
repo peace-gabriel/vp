@@ -62,8 +62,11 @@ interface SheetFollowerPanelProps {
     backingSource: BackingTrackSource;
     backingVolume: number;
     backingOffsetSec: number;
+    backingSpeed: number;
     onBackingVolumeChange: (vol: number) => void;
     onBackingOffsetChange: (sec: number) => void;
+    onBackingSpeedChange: (rate: number) => void;
+    onAutoFitBpm: () => void;
     onSelectBackingPreset: (presetId: string) => void;
     onSelectBackingBuiltin: () => void;
     onSelectBackingNone: () => void;
@@ -213,8 +216,11 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     backingSource,
     backingVolume,
     backingOffsetSec,
+    backingSpeed,
     onBackingVolumeChange,
     onBackingOffsetChange,
+    onBackingSpeedChange,
+    onAutoFitBpm,
     onSelectBackingPreset,
     onSelectBackingBuiltin,
     onSelectBackingNone,
@@ -620,20 +626,51 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                     )}
 
                     {(backingSource.kind === 'file' || backingSource.kind === 'preset-url') && (
-                        <div className="sheet-duet-offset" title="Atraso/entrada do áudio em segundos (ajuste fino de sincronia)">
-                            <span>Offset</span>
-                            <input
-                                type="number"
-                                min={-30}
-                                max={30}
-                                step={0.5}
-                                value={backingOffsetSec}
-                                onChange={(e) => onBackingOffsetChange(Number(e.target.value) || 0)}
-                                className="bpm-input"
-                                style={{ width: '44px' }}
-                            />
-                            <span>s</span>
-                        </div>
+                        <>
+                            <select
+                                className="select-control"
+                                style={{ minWidth: 0, width: '68px', padding: '0.24rem 0.35rem', fontSize: '0.73rem' }}
+                                value={backingSpeed}
+                                onChange={(e) => {
+                                    onBackingSpeedChange(Number(e.target.value));
+                                    e.target.blur();
+                                }}
+                                title="Velocidade da faixa de áudio + guia de tempo (treine mais devagar!)"
+                                aria-label="Velocidade do áudio"
+                            >
+                                <option value={0.5}>0.5x</option>
+                                <option value={0.65}>0.65x</option>
+                                <option value={0.75}>0.75x</option>
+                                <option value={0.85}>0.85x</option>
+                                <option value={1}>1.0x</option>
+                                <option value={1.15}>1.15x</option>
+                            </select>
+
+                            <div className="sheet-duet-offset" title="Atraso/entrada do áudio em segundos (ajuste fino de sincronia)">
+                                <span>Offset</span>
+                                <input
+                                    type="number"
+                                    min={-30}
+                                    max={30}
+                                    step={0.5}
+                                    value={backingOffsetSec}
+                                    onChange={(e) => onBackingOffsetChange(Number(e.target.value) || 0)}
+                                    className="bpm-input"
+                                    style={{ width: '44px' }}
+                                />
+                                <span>s</span>
+                            </div>
+
+                            <button
+                                type="button"
+                                className="btn compact-toggle"
+                                style={{ minHeight: '26px', padding: '0.2rem 0.48rem', fontSize: '0.72rem' }}
+                                onClick={onAutoFitBpm}
+                                title="Calcula automaticamente o BPM e Offset exatos para encaixar sua partitura na duração do áudio"
+                            >
+                                Auto-Sync
+                            </button>
+                        </>
                     )}
 
                     <div className="sheet-clock-group">

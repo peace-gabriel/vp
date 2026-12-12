@@ -413,6 +413,13 @@ function App() {
     }
   }, [notify, sheetFollower]);
 
+  const handleAutoFitBpm = useCallback(() => {
+    const res = sheetFollower.autoFitBpmToTrack();
+    if (res) {
+      notify('success', `Auto-Sync aplicado: ${res.bpm} BPM (${res.stepsPerBeat === 4 ? '1/16' : '1/8'})`);
+    }
+  }, [notify, sheetFollower]);
+
   const handleToggleSheetFollower = useCallback(() => {
     sheetFollower.setEnabled((prev) => {
       const next = !prev;
@@ -581,8 +588,11 @@ function App() {
           backingSource={sheetFollower.backingSource}
           backingVolume={sheetFollower.backingVolume}
           backingOffsetSec={sheetFollower.backingOffsetSec}
+          backingSpeed={sheetFollower.backingSpeed}
           onBackingVolumeChange={sheetFollower.setBackingVolume}
           onBackingOffsetChange={sheetFollower.setBackingOffsetSec}
+          onBackingSpeedChange={sheetFollower.setBackingSpeed}
+          onAutoFitBpm={handleAutoFitBpm}
           onSelectBackingPreset={sheetFollower.selectBackingPreset}
           onSelectBackingBuiltin={sheetFollower.selectBackingBuiltin}
           onSelectBackingNone={sheetFollower.selectBackingNone}

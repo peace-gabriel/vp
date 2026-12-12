@@ -71,6 +71,7 @@ export function useSheetFollower({
     const [backingSource, setBackingSource] = useState<BackingTrackSource>(() => backingTrackEngine.getSource());
     const [backingVolume, setBackingVolumeState] = useState<number>(() => backingTrackEngine.getVolume());
     const [backingOffsetSec, setBackingOffsetSecState] = useState<number>(() => backingTrackEngine.getOffsetSec());
+    const [backingSpeed, setBackingSpeedState] = useState<number>(() => backingTrackEngine.getPlaybackRate());
     const [isSyncActive, setIsSyncActive] = useState(false);
     const [countdown, setCountdown] = useState<number>(0);
     const [elapsedSec, setElapsedSec] = useState<number>(0);
@@ -193,8 +194,8 @@ export function useSheetFollower({
     const getLiveSyncSec = useCallback(() => {
         const audioSec = backingTrackEngine.getAudioSheetTimeSec();
         if (audioSec !== null) return audioSec;
-        return syncBaseSheetSecRef.current + (performance.now() - syncStartPerfRef.current) / 1000;
-    }, []);
+        return syncBaseSheetSecRef.current + ((performance.now() - syncStartPerfRef.current) / 1000) * backingSpeed;
+    }, [backingSpeed]);
 
     const recordTimingForToken = useCallback((tokenIndex: number) => {
         if (!isSyncActiveRef.current) return;
@@ -469,6 +470,64 @@ export function useSheetFollower({
         setBackingOffsetSecState(backingTrackEngine.getOffsetSec());
     }, []);
 
+    const setBackingSpeed = useCallback((rate: number) => {
+        backingTrackEngine.setPlaybackRate(rate);
+        setBackingSpeedState(backingTrackEngine.getPlaybackRate());
+    }, []);
+
+    /**
+     * Automatically calculates the exact BPM so the current sheet's total steps
+     * match the active audio track's duration.
+     */
+    const autoFitBpmToTrack = useCallback(() => {
+        if (backingSource.kind !== 'file' && backingSource.kind !== 'preset-url') return null;
+        const trackDur = backingSource.durationSec;
+        if (!trackDur || trackDur <= 5) return null;
+
+        // Effective musical duration (subtract ~5s silence/tail if it's the preset Experience violin)
+        const targetDur = backingSource.kind === 'preset-url' && backingSource.id === 'experience-violin'
+            ? 237
+            : Math.max(10, trackDur - Math.abs(backingOffsetSec));
+
+        // Count total step units (playable tokens + pauses)
+        let totalStepUnits = 0;
+        let seenFirst = false;
+        for (const tok of tokensRef.current) {
+            if (tok.kind === 'note' || tok.kind === 'chord') {
+                if (seenFirst) totalStepUnits += 1;
+                seenFirst = true;
+            } else if (seenFirst && tok.kind === 'pause') {
+                totalStepUnits += Math.min(3.5, tok.pauseBeats);
+            }
+        }
+        if (totalStepUnits <= 0) return null;
+
+        // totalStepUnits * (60 / bpm / stepsPerBeat) = targetDur
+        // => bpm = (totalStepUnits * 60) / (targetDur * stepsPerBeat)
+        const rawBpm = (totalStepUnits * 60) / (targetDur * stepsPerBeat);
+        let chosenSub: 2 | 4 = stepsPerBeat;
+        let chosenBpm = Math.round(rawBpm);
+
+        // If BPM is outside comfortable 50..165 range, auto-switch subdivision (1/8 <-> 1/16)
+        if (chosenBpm < 50 && chosenSub === 4) {
+            chosenSub = 2;
+            chosenBpm = Math.round((totalStepUnits * 60) / (targetDur * 2));
+        } else if (chosenBpm > 165 && chosenSub === 2) {
+            chosenSub = 4;
+            chosenBpm = Math.round((totalStepUnits * 60) / (targetDur * 4));
+        }
+
+        chosenBpm = Math.max(30, Math.min(300, chosenBpm));
+        handleSetStepsPerBeat(chosenSub);
+        handleSetBpm(chosenBpm);
+
+        if (backingSource.kind === 'preset-url' && backingSource.id === 'experience-violin') {
+            setBackingOffsetSec(-4.5);
+        }
+
+        return { bpm: chosenBpm, stepsPerBeat: chosenSub };
+    }, [backingOffsetSec, backingSource, handleSetBpm, handleSetStepsPerBeat, setBackingOffsetSec, stepsPerBeat]);
+
     const selectBackingPreset = useCallback((presetId: string) => {
         stopSync();
         setBackingSource(backingTrackEngine.selectPresetUrl(presetId));
@@ -522,8 +581,8 @@ export function useSheetFollower({
                 return;
             }
 
-            const baseStepMs = Math.max(55, Math.round(((60 / autoPlayBpm) / stepsPerBeat) * 1000));
-            const holdMs = Math.max(50, Math.round(baseStepMs * 0.85));
+            const baseStepMs = Math.max(45, Math.round(((60 / autoPlayBpm) / stepsPerBeat / backingSpeed) * 1000));
+            const holdMs = Math.max(40, Math.round(baseStepMs * 0.85));
 
             tok.notes.forEach((n) => onAutoPlayNote(n, 0.8));
             const relTimer = window.setTimeout(() => {
@@ -554,7 +613,7 @@ export function useSheetFollower({
             timers.forEach((id) => window.clearTimeout(id));
             backingTrackEngine.stop();
         };
-    }, [advanceWithStatus, autoPlayBpm, enabled, isAutoPlaying, onAutoPlayNote, onAutoReleaseNote, onStopAll, stepsPerBeat, transpose]);
+    }, [advanceWithStatus, autoPlayBpm, backingSpeed, enabled, isAutoPlaying, onAutoPlayNote, onAutoReleaseNote, onStopAll, stepsPerBeat, transpose]);
 
     return {
         enabled,
@@ -577,8 +636,11 @@ export function useSheetFollower({
         backingSource,
         backingVolume,
         backingOffsetSec,
+        backingSpeed,
         setBackingVolume,
         setBackingOffsetSec,
+        setBackingSpeed,
+        autoFitBpmToTrack,
         selectBackingPreset,
         selectBackingBuiltin,
         selectBackingNone,
