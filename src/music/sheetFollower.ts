@@ -34,6 +34,19 @@ export type BuiltinSheetPreset = {
 
 export const BUILTIN_SHEETS: BuiltinSheetPreset[] = [
     {
+        id: 'neoclassical-duet',
+        title: 'Dueto Neoclássico (Piano + Violino)',
+        composer: 'Prática com Violino',
+        sheet: `[ep] u [tp] u [ep] u [tp] u
+[wo] u [to] u [wo] u [to] u
+[wo] u [ro] u [wo] u [ro] u
+[wo] y [ro] y [wo] y [ro] y
+[ep] [us] a [tps] [uf] g [epf] u [tp] u
+[wo] [ua] s [toa] [us] d [wos] u [to] u
+[wo] [ua] p [roa] [uf] g [wof] u [ro] u
+[wo] [ya] p [roa] y [wo] y [ro] y`
+    },
+    {
         id: 'fur-elise',
         title: 'Für Elise',
         composer: 'Beethoven',
@@ -54,13 +67,6 @@ f D f D f a d s [6p] 0 e t u p | [3a] 7 w u s a [6p]`
         sheet: `[8f] w t u [5d] 9 w r [6s] 0 e t [3a] 7 0 w
 [4p] 8 q e [1o] 5 8 0 [4p] 8 q e [5a] 9 w r
 [8f] [5d] [6s] [3a] [4p] [1o] [4p] [5a] [8s]`
-    },
-    {
-        id: 'river-flows',
-        title: 'Exemplo Acordes [ep] u [tp]',
-        composer: 'Prática de Acordes',
-        sheet: `[ep] u [tp] u [ep] u [tp] u | [qp] t [wp] y [ep] u [rp] i
-[tuo] f d s | [eyp] d s a | [qti] s a p | [wry] a p o`
     }
 ];
 
@@ -173,4 +179,44 @@ export function findNextPlayableIndex(tokens: SheetToken[], fromIndex: number): 
         if (t.kind === 'note' || t.kind === 'chord') return i;
     }
     return tokens.length;
+}
+
+export type SheetTimeline = {
+    tokenTimes: Map<number, number>; // token index -> expected time in seconds
+    playableIndices: number[];
+    totalDurationSec: number;
+};
+
+/**
+ * Computes expected timestamp (seconds) for every playable token based on BPM + pause markers.
+ */
+export function computeSheetTimeline(tokens: SheetToken[], bpm: number): SheetTimeline {
+    const stepSec = Math.max(0.085, (60 / Math.max(30, bpm)) / 2);
+    const tokenTimes = new Map<number, number>();
+    const playableIndices: number[] = [];
+
+    let currentSec = 0;
+    let seenFirstNote = false;
+
+    for (let i = 0; i < tokens.length; i += 1) {
+        const tok = tokens[i];
+        if (tok.kind === 'note' || tok.kind === 'chord') {
+            if (seenFirstNote) {
+                currentSec += stepSec;
+            }
+            seenFirstNote = true;
+            tokenTimes.set(i, currentSec);
+            playableIndices.push(i);
+        } else if (seenFirstNote && tok.kind === 'pause') {
+            currentSec += stepSec * Math.min(3.5, tok.pauseBeats);
+        } else if (seenFirstNote && tok.kind === 'newline') {
+            currentSec += stepSec * 0.35;
+        }
+    }
+
+    return {
+        tokenTimes,
+        playableIndices,
+        totalDurationSec: seenFirstNote ? currentSec + stepSec * 1.5 : 0
+    };
 }

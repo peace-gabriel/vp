@@ -1551,3 +1551,87 @@ input[type="checkbox"] {
   color: rgba(203, 213, 225, 0.6);
   padding: 0 0.14em;
 }
+
+/* ==================== SHEET DUET / TIMING BAR ==================== */
+.sheet-duet-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding: 0.36rem 0.55rem;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.18);
+}
+
+.sheet-track-select {
+  min-width: 148px;
+  max-width: 210px;
+  padding: 0.28rem 0.45rem;
+  font-size: 0.75rem;
+}
+
+.sheet-duet-vol,
+.sheet-duet-offset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.sheet-clock-group {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sheet-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.sheet-timing-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.sheet-timing-badge.timing-on-time {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(74, 222, 128, 0.45);
+}
+
+.sheet-timing-badge.timing-late {
+  color: #fdba74;
+  background: rgba(249, 115, 22, 0.2);
+  border-color: rgba(251, 146, 60, 0.5);
+}
+
+.sheet-timing-badge.timing-early {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.sheet-token.is-pacemaker {
+  box-shadow: inset 0 -3px 0 #38bdf8, 0 0 14px rgba(56, 189, 248, 0.42);
+}
+
+.dot-pacemaker {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.sheet-stat-timing {
+  color: #7dd3fc;
+}

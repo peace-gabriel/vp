@@ -1,21 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     BUILTIN_SHEETS,
+    computeSheetTimeline,
     findNextPlayableIndex,
     tokenizeVirtualPianoSheet,
     type SheetToken
 } from '../music/sheetFollower';
+import { backingTrackEngine, type BackingTrackSource } from '../audio/BackingTrackEngine';
 
 const CHORD_WINDOW_MS = 320;
 const CHORD_MISS_COOLDOWN_MS = 140;
+const ON_TIME_TOLERANCE_MS = 240;
+
+export type TimingStatus = 'idle' | 'on-time' | 'early' | 'late';
+
+export type TimingMetrics = {
+    status: TimingStatus;
+    lastDeltaMs: number;      // negative = early, positive = late
+    onTimeCount: number;
+    timedCount: number;
+    timingAccuracy: number;   // 0..100%
+    avgAbsDeltaMs: number;
+};
 
 interface UseSheetFollowerOptions {
+    transpose: number;
     onAutoPlayNote: (note: string, velocity?: number) => void;
     onAutoReleaseNote: (note: string) => void;
     onStopAll: () => void;
 }
 
+const INITIAL_TIMING: TimingMetrics = {
+    status: 'idle',
+    lastDeltaMs: 0,
+    onTimeCount: 0,
+    timedCount: 0,
+    timingAccuracy: 100,
+    avgAbsDeltaMs: 0
+};
+
 export function useSheetFollower({
+    transpose,
     onAutoPlayNote,
     onAutoReleaseNote,
     onStopAll
@@ -27,10 +52,10 @@ export function useSheetFollower({
         return Number.isFinite(stored) && stored >= 30 && stored <= 300 ? stored : 110;
     });
     const [rawSheet, setRawSheet] = useState<string>(() => {
-        return localStorage.getItem('vp_sheet_follower_text') ?? BUILTIN_SHEETS[3].sheet;
+        return localStorage.getItem('vp_sheet_follower_text') ?? BUILTIN_SHEETS[0].sheet;
     });
     const [sheetTitle, setSheetTitle] = useState<string>(() => {
-        return localStorage.getItem('vp_sheet_follower_title') ?? BUILTIN_SHEETS[3].title;
+        return localStorage.getItem('vp_sheet_follower_title') ?? BUILTIN_SHEETS[0].title;
     });
 
     const [tokens, setTokens] = useState<SheetToken[]>(() => tokenizeVirtualPianoSheet(rawSheet));
@@ -38,15 +63,41 @@ export function useSheetFollower({
     const [chordMatchedNotes, setChordMatchedNotes] = useState<Set<string>>(new Set());
     const [lastErrorFlash, setLastErrorFlash] = useState(0);
 
+    // Backing Track & Real-Time Sync (Pacemaker + Timing Accuracy)
+    const [backingSource, setBackingSource] = useState<BackingTrackSource>(() => backingTrackEngine.getSource());
+    const [backingVolume, setBackingVolumeState] = useState<number>(() => backingTrackEngine.getVolume());
+    const [backingOffsetSec, setBackingOffsetSecState] = useState<number>(() => backingTrackEngine.getOffsetSec());
+    const [isSyncActive, setIsSyncActive] = useState(false);
+    const [countdown, setCountdown] = useState<number>(0);
+    const [elapsedSec, setElapsedSec] = useState<number>(0);
+    const [pacemakerIndex, setPacemakerIndex] = useState<number>(-1);
+    const [timing, setTiming] = useState<TimingMetrics>(INITIAL_TIMING);
+
     const tokensRef = useRef(tokens);
     const cursorRef = useRef(cursor);
     const chordMatchedRef = useRef<Set<string>>(new Set());
     const chordStartedAtRef = useRef<number | null>(null);
     const chordTimeoutRef = useRef<number | null>(null);
     const missCooldownUntilRef = useRef<number>(0);
+    const syncStartPerfRef = useRef<number>(0);
+    const syncBaseSheetSecRef = useRef<number>(0);
+    const timingAccumRef = useRef({ onTime: 0, total: 0, absSumMs: 0 });
+    const isSyncActiveRef = useRef(false);
 
     tokensRef.current = tokens;
     cursorRef.current = cursor;
+    isSyncActiveRef.current = isSyncActive;
+
+    const timeline = useMemo(() => computeSheetTimeline(tokens, autoPlayBpm), [tokens, autoPlayBpm]);
+    const timelineRef = useRef(timeline);
+    timelineRef.current = timeline;
+
+    const totalDurationSec = useMemo(() => {
+        if (backingSource.kind === 'file' && backingSource.durationSec > 0) {
+            return Math.max(timeline.totalDurationSec, backingSource.durationSec);
+        }
+        return timeline.totalDurationSec;
+    }, [backingSource, timeline.totalDurationSec]);
 
     const clearChordWindow = useCallback(() => {
         if (chordTimeoutRef.current !== null) {
@@ -58,8 +109,22 @@ export function useSheetFollower({
         setChordMatchedNotes(new Set());
     }, []);
 
+    const stopSync = useCallback(() => {
+        setIsSyncActive(false);
+        setCountdown(0);
+        setPacemakerIndex(-1);
+        backingTrackEngine.stop();
+    }, []);
+
+    const resetTimingMetrics = useCallback(() => {
+        timingAccumRef.current = { onTime: 0, total: 0, absSumMs: 0 };
+        setTiming(INITIAL_TIMING);
+    }, []);
+
     const loadSheet = useCallback((text: string, title = 'Partitura Customizada') => {
         setIsAutoPlaying(false);
+        stopSync();
+        resetTimingMetrics();
         clearChordWindow();
         const parsed = tokenizeVirtualPianoSheet(text);
         const firstIdx = findNextPlayableIndex(parsed, 0);
@@ -67,14 +132,18 @@ export function useSheetFollower({
         setSheetTitle(title);
         setTokens(parsed);
         setCursor(firstIdx);
+        setElapsedSec(0);
         tokensRef.current = parsed;
         cursorRef.current = firstIdx;
         localStorage.setItem('vp_sheet_follower_text', text);
         localStorage.setItem('vp_sheet_follower_title', title);
-    }, [clearChordWindow]);
+    }, [clearChordWindow, resetTimingMetrics, stopSync]);
 
     const reset = useCallback(() => {
         setIsAutoPlaying(false);
+        stopSync();
+        resetTimingMetrics();
+        setElapsedSec(0);
         onStopAll();
         clearChordWindow();
         setTokens((prev) => {
@@ -87,7 +156,7 @@ export function useSheetFollower({
             setCursor(firstIdx);
             return next;
         });
-    }, [clearChordWindow, onStopAll]);
+    }, [clearChordWindow, onStopAll, resetTimingMetrics, stopSync]);
 
     const jumpTo = useCallback((index: number) => {
         clearChordWindow();
@@ -104,10 +173,48 @@ export function useSheetFollower({
         });
         cursorRef.current = target;
         setCursor(target);
-    }, [clearChordWindow]);
 
-    const advanceWithStatus = useCallback((index: number, status: 'hit' | 'miss') => {
+        const targetSec = timelineRef.current.tokenTimes.get(target) ?? 0;
+        setElapsedSec(targetSec);
+        if (isSyncActiveRef.current) {
+            syncBaseSheetSecRef.current = targetSec;
+            syncStartPerfRef.current = performance.now();
+            backingTrackEngine.start(targetSec, autoPlayBpm, transpose);
+        }
+    }, [autoPlayBpm, clearChordWindow, transpose]);
+
+    const recordTimingForToken = useCallback((tokenIndex: number) => {
+        if (!isSyncActiveRef.current) return;
+        const expectedSec = timelineRef.current.tokenTimes.get(tokenIndex);
+        if (expectedSec === undefined) return;
+
+        const actualSec = syncBaseSheetSecRef.current + (performance.now() - syncStartPerfRef.current) / 1000;
+        const deltaMs = Math.round((actualSec - expectedSec) * 1000);
+        const absDelta = Math.abs(deltaMs);
+        const status: TimingStatus =
+            absDelta <= ON_TIME_TOLERANCE_MS ? 'on-time' : deltaMs < 0 ? 'early' : 'late';
+
+        const acc = timingAccumRef.current;
+        acc.total += 1;
+        acc.absSumMs += absDelta;
+        if (status === 'on-time') acc.onTime += 1;
+
+        setTiming({
+            status,
+            lastDeltaMs: deltaMs,
+            onTimeCount: acc.onTime,
+            timedCount: acc.total,
+            timingAccuracy: Math.round((acc.onTime / acc.total) * 100),
+            avgAbsDeltaMs: Math.round(acc.absSumMs / acc.total)
+        });
+    }, []);
+
+    const advanceWithStatus = useCallback((index: number, status: 'hit' | 'miss', trackTiming = false) => {
         clearChordWindow();
+        if (trackTiming) {
+            recordTimingForToken(index);
+        }
+
         setTokens((prev) => {
             const next = prev.map((tok, i) => {
                 if (i === index && (tok.kind === 'note' || tok.kind === 'chord')) {
@@ -126,14 +233,8 @@ export function useSheetFollower({
         const nextIdx = findNextPlayableIndex(tokensRef.current, index + 1);
         cursorRef.current = nextIdx;
         setCursor(nextIdx);
-    }, [clearChordWindow]);
+    }, [clearChordWindow, recordTimingForToken]);
 
-    /**
-     * Called whenever the user presses a note (via PC keyboard, mouse, or MIDI).
-     * - Single note token: exact match -> green & advance; wrong note -> red & advance.
-     * - Chord token [ep]: all chord notes must be pressed together (within CHORD_WINDOW_MS) -> green & advance;
-     *   pressing a wrong note or failing to complete the chord in time -> red & advance.
-     */
     const handleNotePlayed = useCallback((note: string, currentlyHeldNotes: Set<string>) => {
         if (!enabled) return;
 
@@ -146,21 +247,17 @@ export function useSheetFollower({
 
         const now = performance.now();
 
-        // After a chord miss, ignore leftover simultaneous fingers from that same chord press
-        // unless the user already pressed the exact next expected note.
         if (now < missCooldownUntilRef.current) {
             const expectedNext = new Set(token.notes);
-            if (!expectedNext.has(note)) {
-                return;
-            }
+            if (!expectedNext.has(note)) return;
         }
 
         // Single note
         if (token.notes.length === 1) {
             if (token.notes[0] === note) {
-                advanceWithStatus(idx, 'hit');
+                advanceWithStatus(idx, 'hit', true);
             } else {
-                advanceWithStatus(idx, 'miss');
+                advanceWithStatus(idx, 'miss', true);
             }
             return;
         }
@@ -168,10 +265,8 @@ export function useSheetFollower({
         // Chord token (e.g. [ep] or {leu})
         const expectedSet = new Set(token.notes);
         if (!expectedSet.has(note)) {
-            // Wrong note pressed during chord -> mark red once, advance, and shield the next token
-            // from the other simultaneous fingers of this same chord press.
             missCooldownUntilRef.current = now + CHORD_MISS_COOLDOWN_MS;
-            advanceWithStatus(idx, 'miss');
+            advanceWithStatus(idx, 'miss', true);
             return;
         }
 
@@ -180,7 +275,6 @@ export function useSheetFollower({
             chordMatchedRef.current = new Set();
         }
 
-        // Include both newly pressed note and any currently held notes that belong to the chord
         chordMatchedRef.current.add(note);
         currentlyHeldNotes.forEach((held) => {
             if (expectedSet.has(held)) chordMatchedRef.current.add(held);
@@ -191,18 +285,16 @@ export function useSheetFollower({
 
         const allMatched = token.notes.every((n) => matchedCopy.has(n));
         if (allMatched) {
-            advanceWithStatus(idx, 'hit');
+            advanceWithStatus(idx, 'hit', true);
             return;
         }
 
-        // If the user doesn't press the remaining notes of the chord within CHORD_WINDOW_MS,
-        // mark as miss (red) and move on automatically so it feels responsive like Virtual Piano
         if (chordTimeoutRef.current !== null) {
             window.clearTimeout(chordTimeoutRef.current);
         }
         chordTimeoutRef.current = window.setTimeout(() => {
             if (cursorRef.current === idx && chordMatchedRef.current.size < token.notes.length) {
-                advanceWithStatus(idx, 'miss');
+                advanceWithStatus(idx, 'miss', true);
             }
         }, CHORD_WINDOW_MS);
     }, [advanceWithStatus, enabled]);
@@ -243,13 +335,13 @@ export function useSheetFollower({
     }, [onStopAll]);
 
     const toggleAutoPlay = useCallback(() => {
+        stopSync();
         setIsAutoPlaying((prev) => {
             if (prev) {
                 onStopAll();
                 return false;
             }
             if (cursorRef.current >= tokensRef.current.length) {
-                // Restart from beginning if already finished
                 const next = tokensRef.current.map((tok) =>
                     tok.kind === 'note' || tok.kind === 'chord' ? { ...tok, status: 'pending' as const } : tok
                 );
@@ -261,22 +353,129 @@ export function useSheetFollower({
             }
             return true;
         });
-    }, [onStopAll]);
+    }, [onStopAll, stopSync]);
 
-    // Stop autoplay automatically if Sheet panel is closed
-    useEffect(() => {
-        if (!enabled && isAutoPlaying) {
-            setIsAutoPlaying(false);
-            onStopAll();
+    // Toggle Duet / Timed Sync Mode (3-2-1 countdown -> backing track + Pacemaker + timing accuracy)
+    const toggleSyncMode = useCallback(() => {
+        if (isSyncActive || countdown > 0) {
+            stopSync();
+            return;
         }
-    }, [enabled, isAutoPlaying, onStopAll]);
 
-    // Sheet Auto-Play scheduler driven by autoPlayBpm
+        setIsAutoPlaying(false);
+        resetTimingMetrics();
+
+        if (cursorRef.current >= tokensRef.current.length) {
+            const next = tokensRef.current.map((tok) =>
+                tok.kind === 'note' || tok.kind === 'chord' ? { ...tok, status: 'pending' as const } : tok
+            );
+            tokensRef.current = next;
+            setTokens(next);
+            const firstIdx = findNextPlayableIndex(next, 0);
+            cursorRef.current = firstIdx;
+            setCursor(firstIdx);
+        }
+
+        setCountdown(3);
+    }, [countdown, isSyncActive, resetTimingMetrics, stopSync]);
+
+    // Countdown effect (3 -> 2 -> 1 -> start backing track & clock)
+    useEffect(() => {
+        if (countdown <= 0) return;
+
+        const beatMs = Math.max(350, Math.min(750, Math.round((60 / autoPlayBpm) * 1000)));
+        const id = window.setTimeout(() => {
+            if (countdown === 1) {
+                setCountdown(0);
+                const startSec = timelineRef.current.tokenTimes.get(cursorRef.current) ?? 0;
+                syncBaseSheetSecRef.current = startSec;
+                syncStartPerfRef.current = performance.now();
+                setElapsedSec(startSec);
+                setIsSyncActive(true);
+                backingTrackEngine.start(startSec, autoPlayBpm, transpose);
+            } else {
+                setCountdown((c) => c - 1);
+            }
+        }, beatMs);
+
+        return () => window.clearTimeout(id);
+    }, [autoPlayBpm, countdown, transpose]);
+
+    // Lightweight 10Hz Pacemaker & clock tick while Sync Mode is running
+    useEffect(() => {
+        if (!isSyncActive || !enabled) return;
+
+        const interval = window.setInterval(() => {
+            const nowSec = syncBaseSheetSecRef.current + (performance.now() - syncStartPerfRef.current) / 1000;
+            setElapsedSec(nowSec);
+
+            const { playableIndices, tokenTimes } = timelineRef.current;
+            let paceIdx = playableIndices[0] ?? -1;
+            for (let i = 0; i < playableIndices.length; i += 1) {
+                const idx = playableIndices[i];
+                const t = tokenTimes.get(idx) ?? 0;
+                if (t <= nowSec) paceIdx = idx;
+                else break;
+            }
+            setPacemakerIndex(paceIdx);
+
+            if (nowSec >= totalDurationSec + 1.5 && totalDurationSec > 0) {
+                stopSync();
+            }
+        }, 100);
+
+        return () => window.clearInterval(interval);
+    }, [enabled, isSyncActive, stopSync, totalDurationSec]);
+
+    // Stop everything if Sheet is closed
+    useEffect(() => {
+        if (!enabled) {
+            if (isAutoPlaying) {
+                setIsAutoPlaying(false);
+                onStopAll();
+            }
+            if (isSyncActive || countdown > 0) {
+                stopSync();
+            }
+        }
+    }, [countdown, enabled, isAutoPlaying, isSyncActive, onStopAll, stopSync]);
+
+    // Backing Track controls
+    const setBackingVolume = useCallback((vol: number) => {
+        backingTrackEngine.setVolume(vol);
+        setBackingVolumeState(backingTrackEngine.getVolume());
+    }, []);
+
+    const setBackingOffsetSec = useCallback((sec: number) => {
+        backingTrackEngine.setOffsetSec(sec);
+        setBackingOffsetSecState(backingTrackEngine.getOffsetSec());
+    }, []);
+
+    const selectBackingBuiltin = useCallback(() => {
+        stopSync();
+        setBackingSource(backingTrackEngine.selectBuiltinViolin());
+    }, [stopSync]);
+
+    const selectBackingNone = useCallback(() => {
+        stopSync();
+        setBackingSource(backingTrackEngine.selectNone());
+    }, [stopSync]);
+
+    const loadBackingFile = useCallback(async (file: File) => {
+        stopSync();
+        const src = await backingTrackEngine.loadAudioFile(file);
+        setBackingSource(src);
+        return src;
+    }, [stopSync]);
+
+    // Sheet Auto-Play scheduler (also plays backing track in sync if selected!)
     useEffect(() => {
         if (!isAutoPlaying || !enabled) return;
 
         let cancelled = false;
         const timers: number[] = [];
+        const startSec = timelineRef.current.tokenTimes.get(cursorRef.current) ?? 0;
+        backingTrackEngine.start(startSec, autoPlayBpm, transpose);
 
         const scheduleNextStep = () => {
             if (cancelled) return;
@@ -285,6 +484,7 @@ export function useSheetFollower({
             const list = tokensRef.current;
             if (idx >= list.length) {
                 setIsAutoPlaying(false);
+                backingTrackEngine.stop();
                 onStopAll();
                 return;
             }
@@ -299,7 +499,6 @@ export function useSheetFollower({
                 return;
             }
 
-            // Play all notes in this token (chord or single note)
             const baseStepMs = Math.max(85, Math.round((60 / autoPlayBpm / 2) * 1000));
             const holdMs = Math.max(70, Math.round(baseStepMs * 0.85));
 
@@ -309,7 +508,6 @@ export function useSheetFollower({
             }, holdMs);
             timers.push(relTimer);
 
-            // Sum pause markers (dots '....', dashes '-', commas ',', bars '|', newlines) for expressive timing
             let extraPauseBeats = 0;
             const nextPlayable = findNextPlayableIndex(list, idx + 1);
             for (let k = idx + 1; k < nextPlayable; k++) {
@@ -333,8 +531,9 @@ export function useSheetFollower({
         return () => {
             cancelled = true;
             timers.forEach((id) => window.clearTimeout(id));
+            backingTrackEngine.stop();
         };
-    }, [advanceWithStatus, autoPlayBpm, enabled, isAutoPlaying, onAutoPlayNote, onAutoReleaseNote, onStopAll]);
+    }, [advanceWithStatus, autoPlayBpm, enabled, isAutoPlaying, onAutoPlayNote, onAutoReleaseNote, onStopAll, transpose]);
 
     return {
         enabled,
@@ -344,6 +543,23 @@ export function useSheetFollower({
         setAutoPlayBpm: handleSetBpm,
         toggleAutoPlay,
         stopAutoPlay,
+        // Duet / Timing Sync
+        isSyncActive,
+        countdown,
+        elapsedSec,
+        totalDurationSec,
+        pacemakerIndex,
+        timing,
+        toggleSyncMode,
+        backingSource,
+        backingVolume,
+        backingOffsetSec,
+        setBackingVolume,
+        setBackingOffsetSec,
+        selectBackingBuiltin,
+        selectBackingNone,
+        loadBackingFile,
+        // Sheet state
         rawSheet,
         sheetTitle,
         tokens,

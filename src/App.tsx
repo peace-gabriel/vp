@@ -194,6 +194,7 @@ function App() {
   }, [removeNote]);
 
   const sheetFollower = useSheetFollower({
+    transpose,
     onAutoPlayNote: handleAutoPlayNoteDirect,
     onAutoReleaseNote: handleAutoReleaseNoteDirect,
     onStopAll: releaseAllActiveNotes
@@ -401,6 +402,17 @@ function App() {
     sheetFollower.setEnabled(false);
   }, [sheetFollower]);
 
+  const handleLoadBackingFile = useCallback(async (file: File) => {
+    try {
+      const src = await sheetFollower.loadBackingFile(file);
+      if (src.kind === 'file') {
+        notify('success', `Faixa carregada: ${src.name}`);
+      }
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Erro ao carregar áudio.');
+    }
+  }, [notify, sheetFollower]);
+
   const handleToggleSheetFollower = useCallback(() => {
     sheetFollower.setEnabled((prev) => {
       const next = !prev;
@@ -557,6 +569,21 @@ function App() {
           autoPlayBpm={sheetFollower.autoPlayBpm}
           onAutoPlayBpmChange={sheetFollower.setAutoPlayBpm}
           onToggleAutoPlay={sheetFollower.toggleAutoPlay}
+          isSyncActive={sheetFollower.isSyncActive}
+          countdown={sheetFollower.countdown}
+          elapsedSec={sheetFollower.elapsedSec}
+          totalDurationSec={sheetFollower.totalDurationSec}
+          pacemakerIndex={sheetFollower.pacemakerIndex}
+          timing={sheetFollower.timing}
+          onToggleSyncMode={sheetFollower.toggleSyncMode}
+          backingSource={sheetFollower.backingSource}
+          backingVolume={sheetFollower.backingVolume}
+          backingOffsetSec={sheetFollower.backingOffsetSec}
+          onBackingVolumeChange={sheetFollower.setBackingVolume}
+          onBackingOffsetChange={sheetFollower.setBackingOffsetSec}
+          onSelectBackingBuiltin={sheetFollower.selectBackingBuiltin}
+          onSelectBackingNone={sheetFollower.selectBackingNone}
+          onLoadBackingFile={handleLoadBackingFile}
         />
       )}
 
