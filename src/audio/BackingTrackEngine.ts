@@ -218,20 +218,44 @@ class BackingTrackEngine {
         }
 
         if ((this.source.kind === 'file' || this.source.kind === 'preset-url') && this.audioEl) {
+            const el = this.audioEl;
             const targetAudioSec = fromSheetSec - this.offsetSec;
-            this.audioEl.volume = this.volume;
-            this.audioEl.playbackRate = this.playbackRate;
+            el.volume = this.volume;
+            el.playbackRate = this.playbackRate;
+
+            const seekAndPlay = (sec: number) => {
+                const apply = () => {
+                    const safeSec = Number.isFinite(el.duration) && el.duration > 0
+                        ? Math.min(el.duration - 0.05, Math.max(0, sec))
+                        : Math.max(0, sec);
+                    try {
+                        el.currentTime = safeSec;
+                    } catch {
+                        // ignore
+                    }
+                    el.playbackRate = this.playbackRate;
+                    void el.play().catch((err) => console.warn('Audio play blocked:', err));
+                };
+
+                if (el.readyState >= 1) {
+                    apply();
+                } else {
+                    const onReady = () => {
+                        el.removeEventListener('loadedmetadata', onReady);
+                        apply();
+                    };
+                    el.addEventListener('loadedmetadata', onReady);
+                    el.load();
+                }
+            };
 
             if (targetAudioSec >= 0) {
-                this.audioEl.currentTime = Math.min(this.audioEl.duration || targetAudioSec, targetAudioSec);
-                void this.audioEl.play().catch((err) => console.warn('Audio play blocked:', err));
+                seekAndPlay(targetAudioSec);
             } else {
-                // Delay start until sheet reaches offsetSec
-                const delayMs = Math.round(Math.abs(targetAudioSec) * 1000);
+                // Delay start until sheet reaches offsetSec (scaled by playbackRate)
+                const delayMs = Math.round((Math.abs(targetAudioSec) / this.playbackRate) * 1000);
                 const id = window.setTimeout(() => {
-                    if (!this.audioEl) return;
-                    this.audioEl.currentTime = 0;
-                    void this.audioEl.play().catch((err) => console.warn('Audio play blocked:', err));
+                    seekAndPlay(0);
                 }, delayMs);
                 this.violinTimers.push(id);
             }

@@ -42,10 +42,10 @@ export const BUILTIN_SHEETS: BuiltinSheetPreset[] = [
     {
         id: 'experience-duet',
         title: '🎻 Experience — Dueto Calibrado (0.75x)',
-        composer: '80 BPM · 1/16 · Tr -3',
+        composer: '80 BPM · 1/16 · Offset -4.5s · Tr -3',
         defaultBpm: 80,
         defaultStepsPerBeat: 4,
-        defaultOffsetSec: 0,
+        defaultOffsetSec: -4.5,
         defaultSpeed: 0.75,
         defaultTranspose: -3,
         defaultBackingPresetId: 'experience-violin',

@@ -550,13 +550,14 @@ export function useSheetFollower({
         return src;
     }, [stopSync]);
 
-    // Sheet Auto-Play scheduler (also plays backing track in sync if selected!)
+    // Drift-free Sheet Auto-Play scheduler locked to absolute timeline (and real audio clock when active)
     useEffect(() => {
         if (!isAutoPlaying || !enabled) return;
 
         let cancelled = false;
         const timers: number[] = [];
         const startSec = timelineRef.current.tokenTimes.get(cursorRef.current) ?? 0;
+        const startPerf = performance.now();
         backingTrackEngine.start(startSec, autoPlayBpm, transpose);
 
         const scheduleNextStep = () => {
@@ -576,7 +577,7 @@ export function useSheetFollower({
                 const nextPlayable = findNextPlayableIndex(list, idx + 1);
                 cursorRef.current = nextPlayable;
                 setCursor(nextPlayable);
-                const t = window.setTimeout(scheduleNextStep, 40);
+                const t = window.setTimeout(scheduleNextStep, 16);
                 timers.push(t);
                 return;
             }
@@ -590,18 +591,29 @@ export function useSheetFollower({
             }, holdMs);
             timers.push(relTimer);
 
-            let extraPauseBeats = 0;
-            const nextPlayable = findNextPlayableIndex(list, idx + 1);
-            for (let k = idx + 1; k < nextPlayable; k++) {
-                const between = list[k];
-                if (between.kind === 'pause') {
-                    extraPauseBeats += between.pauseBeats;
-                }
-            }
-
             advanceWithStatus(idx, 'hit');
 
-            const nextDelay = Math.round(baseStepMs * Math.min(4.5, 1 + extraPauseBeats));
+            const nextPlayable = findNextPlayableIndex(list, idx + 1);
+            if (nextPlayable >= list.length) {
+                const endTimer = window.setTimeout(() => {
+                    if (cancelled) return;
+                    setIsAutoPlaying(false);
+                    backingTrackEngine.stop();
+                    onStopAll();
+                }, holdMs + 150);
+                timers.push(endTimer);
+                return;
+            }
+
+            // Compute exact delay to next token using absolute timeline (zero cumulative setTimeout drift!)
+            const nextExpectedSec = timelineRef.current.tokenTimes.get(nextPlayable) ?? (startSec + 0.2);
+            const audioSec = backingTrackEngine.getAudioSheetTimeSec();
+            const currentSheetSec = audioSec !== null
+                ? audioSec
+                : startSec + ((performance.now() - startPerf) / 1000) * backingSpeed;
+            const remainingSheetSec = nextExpectedSec - currentSheetSec;
+            const nextDelay = Math.max(16, Math.round((remainingSheetSec / backingSpeed) * 1000));
+
             const nextTimer = window.setTimeout(scheduleNextStep, nextDelay);
             timers.push(nextTimer);
         };
