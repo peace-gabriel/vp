@@ -167,7 +167,10 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
         <button
             ref={isCurrent ? activeRef : undefined}
             type="button"
-            onClick={() => onJumpTo(index)}
+            onClick={(e) => {
+                onJumpTo(index);
+                e.currentTarget.blur();
+            }}
             className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} status-${status} ${isCurrent ? 'is-current' : ''} ${isPacemaker ? 'is-pacemaker' : ''}`}
             title={`Notas: ${notes.join(' + ')} (clique para pular aqui)`}
         >
@@ -273,8 +276,9 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
         if (Math.abs(tokenTop - lastScrolledLineYRef.current) < 6) return;
         lastScrolledLineYRef.current = tokenTop;
 
-        const oneLineHeight = Math.round(fontSize * 1.95);
-        const targetScrollTop = Math.max(0, tokenTop - oneLineHeight - 14);
+        // Measure actual rendered row height (token + flex gap + line-break spacer) so exactly 1 full previous line stays visible
+        const realRowHeight = activeEl.offsetHeight + 30;
+        const targetScrollTop = Math.max(0, tokenTop - realRowHeight - 12);
         viewport.scrollTo({
             top: targetScrollTop,
             behavior: 'smooth'
