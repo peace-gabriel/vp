@@ -48,6 +48,8 @@ interface SheetFollowerPanelProps {
     isAutoPlaying: boolean;
     autoPlayBpm: number;
     onAutoPlayBpmChange: (bpm: number) => void;
+    stepsPerBeat: 2 | 4;
+    onStepsPerBeatChange: (sub: 2 | 4) => void;
     onToggleAutoPlay: () => void;
     // Duet & Timing Sync
     isSyncActive: boolean;
@@ -198,6 +200,8 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     isAutoPlaying,
     autoPlayBpm,
     onAutoPlayBpmChange,
+    stepsPerBeat,
+    onStepsPerBeatChange,
     onToggleAutoPlay,
     isSyncActive,
     countdown,
@@ -465,7 +469,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                             type="number"
                             min={30}
                             max={300}
-                            step={5}
+                            step={1}
                             value={autoPlayBpm}
                             onChange={(e) => onAutoPlayBpmChange(Number(e.target.value))}
                             className="bpm-input"
@@ -473,6 +477,17 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                             title="Velocidade (BPM)"
                         />
                         <span className="sheet-bpm-unit">BPM</span>
+                        <button
+                            type="button"
+                            className="icon-btn"
+                            style={{ width: 'auto', padding: '0 0.4rem', fontSize: '0.7rem', fontWeight: 700 }}
+                            onClick={() => onStepsPerBeatChange(stepsPerBeat === 4 ? 2 : 4)}
+                            title={stepsPerBeat === 4
+                                ? 'Subdivisão 1/16 (4 notas/batida — ideal para Experience). Clique para alternar para 1/8'
+                                : 'Subdivisão 1/8 (2 notas/batida). Clique para alternar para 1/16'}
+                        >
+                            {stepsPerBeat === 4 ? '1/16' : '1/8'}
+                        </button>
                     </div>
 
                     <div className="pill-cluster">

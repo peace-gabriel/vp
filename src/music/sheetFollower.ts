@@ -188,10 +188,17 @@ export type SheetTimeline = {
 };
 
 /**
- * Computes expected timestamp (seconds) for every playable token based on BPM + pause markers.
+ * Computes expected timestamp (seconds) for every playable token based on BPM,
+ * note subdivision (stepsPerBeat: 2 = 1/8 eighth notes, 4 = 1/16 sixteenth notes),
+ * and explicit pause markers (., -, ,, |).
+ * Newlines do NOT add artificial delay because VP sheets use newlines to separate bars.
  */
-export function computeSheetTimeline(tokens: SheetToken[], bpm: number): SheetTimeline {
-    const stepSec = Math.max(0.085, (60 / Math.max(30, bpm)) / 2);
+export function computeSheetTimeline(
+    tokens: SheetToken[],
+    bpm: number,
+    stepsPerBeat: 2 | 4 = 4
+): SheetTimeline {
+    const stepSec = Math.max(0.055, (60 / Math.max(30, bpm)) / stepsPerBeat);
     const tokenTimes = new Map<number, number>();
     const playableIndices: number[] = [];
 
@@ -209,8 +216,6 @@ export function computeSheetTimeline(tokens: SheetToken[], bpm: number): SheetTi
             playableIndices.push(i);
         } else if (seenFirstNote && tok.kind === 'pause') {
             currentSec += stepSec * Math.min(3.5, tok.pauseBeats);
-        } else if (seenFirstNote && tok.kind === 'newline') {
-            currentSec += stepSec * 0.35;
         }
     }
 

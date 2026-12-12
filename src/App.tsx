@@ -568,6 +568,8 @@ function App() {
           isAutoPlaying={sheetFollower.isAutoPlaying}
           autoPlayBpm={sheetFollower.autoPlayBpm}
           onAutoPlayBpmChange={sheetFollower.setAutoPlayBpm}
+          stepsPerBeat={sheetFollower.stepsPerBeat}
+          onStepsPerBeatChange={sheetFollower.setStepsPerBeat}
           onToggleAutoPlay={sheetFollower.toggleAutoPlay}
           isSyncActive={sheetFollower.isSyncActive}
           countdown={sheetFollower.countdown}

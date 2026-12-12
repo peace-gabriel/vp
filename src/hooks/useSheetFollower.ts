@@ -49,7 +49,11 @@ export function useSheetFollower({
     const [isAutoPlaying, setIsAutoPlaying] = useState(false);
     const [autoPlayBpm, setAutoPlayBpm] = useState<number>(() => {
         const stored = Number(localStorage.getItem('vp_sheet_bpm'));
-        return Number.isFinite(stored) && stored >= 30 && stored <= 300 ? stored : 110;
+        return Number.isFinite(stored) && stored >= 30 && stored <= 300 ? stored : 93;
+    });
+    const [stepsPerBeat, setStepsPerBeatState] = useState<2 | 4>(() => {
+        const stored = Number(localStorage.getItem('vp_sheet_subdivision'));
+        return stored === 2 ? 2 : 4;
     });
     const [rawSheet, setRawSheet] = useState<string>(() => {
         return localStorage.getItem('vp_sheet_follower_text') ?? BUILTIN_SHEETS[0].sheet;
@@ -88,7 +92,10 @@ export function useSheetFollower({
     cursorRef.current = cursor;
     isSyncActiveRef.current = isSyncActive;
 
-    const timeline = useMemo(() => computeSheetTimeline(tokens, autoPlayBpm), [tokens, autoPlayBpm]);
+    const timeline = useMemo(
+        () => computeSheetTimeline(tokens, autoPlayBpm, stepsPerBeat),
+        [tokens, autoPlayBpm, stepsPerBeat]
+    );
     const timelineRef = useRef(timeline);
     timelineRef.current = timeline;
 
@@ -183,12 +190,18 @@ export function useSheetFollower({
         }
     }, [autoPlayBpm, clearChordWindow, transpose]);
 
+    const getLiveSyncSec = useCallback(() => {
+        const audioSec = backingTrackEngine.getAudioSheetTimeSec();
+        if (audioSec !== null) return audioSec;
+        return syncBaseSheetSecRef.current + (performance.now() - syncStartPerfRef.current) / 1000;
+    }, []);
+
     const recordTimingForToken = useCallback((tokenIndex: number) => {
         if (!isSyncActiveRef.current) return;
         const expectedSec = timelineRef.current.tokenTimes.get(tokenIndex);
         if (expectedSec === undefined) return;
 
-        const actualSec = syncBaseSheetSecRef.current + (performance.now() - syncStartPerfRef.current) / 1000;
+        const actualSec = getLiveSyncSec();
         const deltaMs = Math.round((actualSec - expectedSec) * 1000);
         const absDelta = Math.abs(deltaMs);
         const status: TimingStatus =
@@ -324,9 +337,14 @@ export function useSheetFollower({
     }, [cursor, enabled, tokens]);
 
     const handleSetBpm = useCallback((bpm: number) => {
-        const clamped = Math.max(30, Math.min(300, Math.round(bpm) || 110));
+        const clamped = Math.max(30, Math.min(300, Math.round(bpm) || 93));
         setAutoPlayBpm(clamped);
         localStorage.setItem('vp_sheet_bpm', String(clamped));
+    }, []);
+
+    const handleSetStepsPerBeat = useCallback((sub: 2 | 4) => {
+        setStepsPerBeatState(sub);
+        localStorage.setItem('vp_sheet_subdivision', String(sub));
     }, []);
 
     const stopAutoPlay = useCallback(() => {
@@ -401,12 +419,12 @@ export function useSheetFollower({
         return () => window.clearTimeout(id);
     }, [autoPlayBpm, countdown, transpose]);
 
-    // Lightweight 10Hz Pacemaker & clock tick while Sync Mode is running
+    // Lightweight 10Hz Pacemaker & clock tick locked to real audio clock when playing an MP3/WAV
     useEffect(() => {
         if (!isSyncActive || !enabled) return;
 
         const interval = window.setInterval(() => {
-            const nowSec = syncBaseSheetSecRef.current + (performance.now() - syncStartPerfRef.current) / 1000;
+            const nowSec = getLiveSyncSec();
             setElapsedSec(nowSec);
 
             const { playableIndices, tokenTimes } = timelineRef.current;
@@ -422,10 +440,10 @@ export function useSheetFollower({
             if (nowSec >= totalDurationSec + 1.5 && totalDurationSec > 0) {
                 stopSync();
             }
-        }, 100);
+        }, 80);
 
         return () => window.clearInterval(interval);
-    }, [enabled, isSyncActive, stopSync, totalDurationSec]);
+    }, [enabled, getLiveSyncSec, isSyncActive, stopSync, totalDurationSec]);
 
     // Stop everything if Sheet is closed
     useEffect(() => {
@@ -504,8 +522,8 @@ export function useSheetFollower({
                 return;
             }
 
-            const baseStepMs = Math.max(85, Math.round((60 / autoPlayBpm / 2) * 1000));
-            const holdMs = Math.max(70, Math.round(baseStepMs * 0.85));
+            const baseStepMs = Math.max(55, Math.round(((60 / autoPlayBpm) / stepsPerBeat) * 1000));
+            const holdMs = Math.max(50, Math.round(baseStepMs * 0.85));
 
             tok.notes.forEach((n) => onAutoPlayNote(n, 0.8));
             const relTimer = window.setTimeout(() => {
@@ -519,8 +537,6 @@ export function useSheetFollower({
                 const between = list[k];
                 if (between.kind === 'pause') {
                     extraPauseBeats += between.pauseBeats;
-                } else if (between.kind === 'newline') {
-                    extraPauseBeats += 0.35;
                 }
             }
 
@@ -538,7 +554,7 @@ export function useSheetFollower({
             timers.forEach((id) => window.clearTimeout(id));
             backingTrackEngine.stop();
         };
-    }, [advanceWithStatus, autoPlayBpm, enabled, isAutoPlaying, onAutoPlayNote, onAutoReleaseNote, onStopAll, transpose]);
+    }, [advanceWithStatus, autoPlayBpm, enabled, isAutoPlaying, onAutoPlayNote, onAutoReleaseNote, onStopAll, stepsPerBeat, transpose]);
 
     return {
         enabled,
@@ -546,6 +562,8 @@ export function useSheetFollower({
         isAutoPlaying,
         autoPlayBpm,
         setAutoPlayBpm: handleSetBpm,
+        stepsPerBeat,
+        setStepsPerBeat: handleSetStepsPerBeat,
         toggleAutoPlay,
         stopAutoPlay,
         // Duet / Timing Sync

@@ -76,6 +76,17 @@ class BackingTrackEngine {
         return this.offsetSec;
     }
 
+    /**
+     * Returns the exact sheet-space time (in seconds) locked to the real HTMLAudioElement clock
+     * when playing an MP3/WAV track, preventing any drift between audio and Pacemaker.
+     */
+    public getAudioSheetTimeSec(): number | null {
+        if ((this.source.kind === 'file' || this.source.kind === 'preset-url') && this.audioEl && !this.audioEl.paused) {
+            return this.audioEl.currentTime + this.offsetSec;
+        }
+        return null;
+    }
+
     public setVolume(vol: number) {
         this.volume = Math.max(0, Math.min(1, vol));
         if (this.audioEl) {
