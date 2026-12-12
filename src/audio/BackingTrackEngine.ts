@@ -102,7 +102,7 @@ class BackingTrackEngine {
     }
 
     public setOffsetSec(sec: number) {
-        this.offsetSec = Math.max(-30, Math.min(30, sec));
+        this.offsetSec = Math.max(-60, Math.min(120, sec));
     }
 
     public setPlaybackRate(rate: number) {

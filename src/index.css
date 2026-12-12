@@ -1635,3 +1635,7 @@ input[type="checkbox"] {
 .sheet-stat-timing {
   color: #7dd3fc;
 }
+
+.sheet-token.is-violin-entry {
+  box-shadow: inset 0 3px 0 #c084fc, 0 0 14px rgba(192, 132, 252, 0.45);
+}

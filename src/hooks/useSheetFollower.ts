@@ -72,6 +72,12 @@ export function useSheetFollower({
     const [backingVolume, setBackingVolumeState] = useState<number>(() => backingTrackEngine.getVolume());
     const [backingOffsetSec, setBackingOffsetSecState] = useState<number>(() => backingTrackEngine.getOffsetSec());
     const [backingSpeed, setBackingSpeedState] = useState<number>(() => backingTrackEngine.getPlaybackRate());
+    const [violinEntryIndex, setViolinEntryIndex] = useState<number | null>(() => {
+        const stored = localStorage.getItem('vp_sheet_violin_entry_idx');
+        if (stored === null) return null;
+        const parsed = Number(stored);
+        return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+    });
     const [isSyncActive, setIsSyncActive] = useState(false);
     const [countdown, setCountdown] = useState<number>(0);
     const [elapsedSec, setElapsedSec] = useState<number>(0);
@@ -470,6 +476,35 @@ export function useSheetFollower({
         setBackingOffsetSecState(backingTrackEngine.getOffsetSec());
     }, []);
 
+    // Keep backingOffsetSec automatically synced whenever BPM or subdivision changes if user marked a violin entry note
+    useEffect(() => {
+        if (violinEntryIndex === null) return;
+        const entrySec = timeline.tokenTimes.get(violinEntryIndex);
+        if (entrySec === undefined) return;
+        const leadSilence = backingSource.kind === 'preset-url' && backingSource.id === 'experience-violin' ? 4.5 : 0;
+        const computedOffset = Math.round((entrySec - leadSilence) * 10) / 10;
+        backingTrackEngine.setOffsetSec(computedOffset);
+        setBackingOffsetSecState(backingTrackEngine.getOffsetSec());
+    }, [backingSource, timeline, violinEntryIndex]);
+
+    const markViolinEntryAtCursor = useCallback(() => {
+        const idx = cursorRef.current;
+        const entrySec = timelineRef.current.tokenTimes.get(idx);
+        if (entrySec === undefined) return null;
+        setViolinEntryIndex(idx);
+        localStorage.setItem('vp_sheet_violin_entry_idx', String(idx));
+        const leadSilence = backingSource.kind === 'preset-url' && backingSource.id === 'experience-violin' ? 4.5 : 0;
+        const computedOffset = Math.round((entrySec - leadSilence) * 10) / 10;
+        backingTrackEngine.setOffsetSec(computedOffset);
+        setBackingOffsetSecState(backingTrackEngine.getOffsetSec());
+        return { index: idx, entrySec, offsetSec: computedOffset };
+    }, [backingSource]);
+
+    const clearViolinEntry = useCallback(() => {
+        setViolinEntryIndex(null);
+        localStorage.removeItem('vp_sheet_violin_entry_idx');
+    }, []);
+
     const setBackingSpeed = useCallback((rate: number) => {
         backingTrackEngine.setPlaybackRate(rate);
         setBackingSpeedState(backingTrackEngine.getPlaybackRate());
@@ -647,9 +682,12 @@ export function useSheetFollower({
         backingVolume,
         backingOffsetSec,
         backingSpeed,
+        violinEntryIndex,
         setBackingVolume,
         setBackingOffsetSec,
         setBackingSpeed,
+        markViolinEntryAtCursor,
+        clearViolinEntry,
         autoFitBpmToTrack,
         selectBackingPreset,
         selectBackingBuiltin,

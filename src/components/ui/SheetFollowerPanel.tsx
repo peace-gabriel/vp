@@ -65,9 +65,11 @@ interface SheetFollowerPanelProps {
     backingVolume: number;
     backingOffsetSec: number;
     backingSpeed: number;
+    violinEntryIndex: number | null;
     onBackingVolumeChange: (vol: number) => void;
     onBackingOffsetChange: (sec: number) => void;
     onBackingSpeedChange: (rate: number) => void;
+    onMarkViolinEntry: () => void;
     onAutoFitBpm: () => void;
     onSelectBackingPreset: (presetId: string) => void;
     onSelectBackingBuiltin: () => void;
@@ -145,6 +147,7 @@ interface PlayableTokenButtonProps {
     status: 'pending' | 'hit' | 'miss';
     isCurrent: boolean;
     isPacemaker: boolean;
+    isViolinEntry: boolean;
     matchedMask: number; // bitmask of matched chord keys so memo comparison is primitive!
     onJumpTo: (index: number) => void;
     activeRef: React.RefObject<HTMLButtonElement | null>;
@@ -160,6 +163,7 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
     status,
     isCurrent,
     isPacemaker,
+    isViolinEntry,
     matchedMask,
     onJumpTo,
     activeRef
@@ -173,8 +177,8 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
                 onJumpTo(index);
                 e.currentTarget.blur();
             }}
-            className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} status-${status} ${isCurrent ? 'is-current' : ''} ${isPacemaker ? 'is-pacemaker' : ''}`}
-            title={`Notas: ${notes.join(' + ')} (clique para pular aqui)`}
+            className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} status-${status} ${isCurrent ? 'is-current' : ''} ${isPacemaker ? 'is-pacemaker' : ''} ${isViolinEntry ? 'is-violin-entry' : ''}`}
+            title={isViolinEntry ? `🎻 Violino entra aqui · Notas: ${notes.join(' + ')}` : `Notas: ${notes.join(' + ')} (clique para pular aqui)`}
         >
             {showBrackets && <span className="sheet-bracket">{openBracket}</span>}
             {keys.map((k, kIdx) => {
@@ -223,9 +227,11 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     backingVolume,
     backingOffsetSec,
     backingSpeed,
+    violinEntryIndex,
     onBackingVolumeChange,
     onBackingOffsetChange,
     onBackingSpeedChange,
+    onMarkViolinEntry,
     onAutoFitBpm,
     onSelectBackingPreset,
     onSelectBackingBuiltin,
@@ -614,6 +620,16 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
 
                         <button
                             type="button"
+                            className={`btn compact-toggle ${violinEntryIndex !== null ? 'active' : ''}`}
+                            onClick={onMarkViolinEntry}
+                            style={{ minHeight: '30px', padding: '0.26rem 0.58rem', fontSize: '0.73rem' }}
+                            title="Clique em qualquer nota da partitura e depois aqui para definir exatamente onde o violino deve entrar"
+                        >
+                            🎻 Violino entra aqui
+                        </button>
+
+                        <button
+                            type="button"
                             className={`icon-btn ${showAdvancedSync ? 'active' : ''}`}
                             onClick={() => setShowAdvancedSync((v) => !v)}
                             title="Ajustes avançados (trocar faixa MP3, BPM, 1/8 vs 1/16, Offset)"
@@ -787,6 +803,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
 
                         const isCurrent = idx === cursor;
                         const isPacemaker = isSyncActive && idx === pacemakerIndex;
+                        const isViolinEntry = violinEntryIndex === idx;
                         return (
                             <PlayableTokenButton
                                 key={tok.id}
@@ -799,6 +816,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                                 status={tok.status}
                                 isCurrent={isCurrent}
                                 isPacemaker={isPacemaker}
+                                isViolinEntry={isViolinEntry}
                                 matchedMask={isCurrent ? currentMatchedMask : 0}
                                 onJumpTo={onJumpTo}
                                 activeRef={activeTokenRef}

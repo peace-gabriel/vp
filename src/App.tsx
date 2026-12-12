@@ -431,6 +431,13 @@ function App() {
     notify('success', `Preset carregado: ${preset.title}`);
   }, [notify, sheetFollower]);
 
+  const handleMarkViolinEntry = useCallback(() => {
+    const res = sheetFollower.markViolinEntryAtCursor();
+    if (res) {
+      notify('success', `🎻 Violino marcado para entrar aos ${res.entrySec.toFixed(1)}s! Volte ao início e aperte Play.`);
+    }
+  }, [notify, sheetFollower]);
+
   const handleAutoFitBpm = useCallback(() => {
     const res = sheetFollower.autoFitBpmToTrack();
     if (res) {
@@ -608,9 +615,11 @@ function App() {
           backingVolume={sheetFollower.backingVolume}
           backingOffsetSec={sheetFollower.backingOffsetSec}
           backingSpeed={sheetFollower.backingSpeed}
+          violinEntryIndex={sheetFollower.violinEntryIndex}
           onBackingVolumeChange={sheetFollower.setBackingVolume}
           onBackingOffsetChange={sheetFollower.setBackingOffsetSec}
           onBackingSpeedChange={sheetFollower.setBackingSpeed}
+          onMarkViolinEntry={handleMarkViolinEntry}
           onAutoFitBpm={handleAutoFitBpm}
           onSelectBackingPreset={sheetFollower.selectBackingPreset}
           onSelectBackingBuiltin={sheetFollower.selectBackingBuiltin}
