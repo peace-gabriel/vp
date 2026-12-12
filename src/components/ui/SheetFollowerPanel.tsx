@@ -62,6 +62,7 @@ interface SheetFollowerPanelProps {
     backingOffsetSec: number;
     onBackingVolumeChange: (vol: number) => void;
     onBackingOffsetChange: (sec: number) => void;
+    onSelectBackingPreset: (presetId: string) => void;
     onSelectBackingBuiltin: () => void;
     onSelectBackingNone: () => void;
     onLoadBackingFile: (file: File) => Promise<void>;
@@ -210,6 +211,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     backingOffsetSec,
     onBackingVolumeChange,
     onBackingOffsetChange,
+    onSelectBackingPreset,
     onSelectBackingBuiltin,
     onSelectBackingNone,
     onLoadBackingFile
@@ -555,17 +557,20 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
 
                     <select
                         className="select-control sheet-track-select"
-                        value={backingSource.kind}
+                        value={backingSource.kind === 'preset-url' ? `preset:${backingSource.id}` : backingSource.kind}
                         onChange={(e) => {
-                            if (e.target.value === 'builtin-violin') onSelectBackingBuiltin();
-                            else if (e.target.value === 'none') onSelectBackingNone();
+                            const v = e.target.value;
+                            if (v.startsWith('preset:')) onSelectBackingPreset(v.replace('preset:', ''));
+                            else if (v === 'builtin-violin') onSelectBackingBuiltin();
+                            else if (v === 'none') onSelectBackingNone();
                             e.target.blur();
                         }}
                         aria-label="Faixa de acompanhamento"
                     >
-                        <option value="builtin-violin">Violino Neoclássico (Embutido)</option>
+                        <option value="preset:experience-violin">🎻 Experience — Violino</option>
+                        <option value="builtin-violin">Violino Neoclássico (Sintético)</option>
                         <option value="none">Sem áudio (só guia de tempo)</option>
-                        {backingSource.kind === 'file' && (
+                        {(backingSource.kind === 'file' || backingSource.kind === 'preset-url') && (
                             <option value="file">🎵 {backingSource.name}</option>
                         )}
                     </select>
@@ -599,7 +604,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                         </div>
                     )}
 
-                    {backingSource.kind === 'file' && (
+                    {(backingSource.kind === 'file' || backingSource.kind === 'preset-url') && (
                         <div className="sheet-duet-offset" title="Atraso/entrada do áudio em segundos (ajuste fino de sincronia)">
                             <span>Offset</span>
                             <input

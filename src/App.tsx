@@ -581,6 +581,7 @@ function App() {
           backingOffsetSec={sheetFollower.backingOffsetSec}
           onBackingVolumeChange={sheetFollower.setBackingVolume}
           onBackingOffsetChange={sheetFollower.setBackingOffsetSec}
+          onSelectBackingPreset={sheetFollower.selectBackingPreset}
           onSelectBackingBuiltin={sheetFollower.selectBackingBuiltin}
           onSelectBackingNone={sheetFollower.selectBackingNone}
           onLoadBackingFile={handleLoadBackingFile}

@@ -2,8 +2,18 @@ import * as Tone from 'tone';
 
 export type BackingTrackSource =
     | { kind: 'none' }
+    | { kind: 'preset-url'; id: string; name: string; url: string; durationSec: number }
     | { kind: 'builtin-violin'; name: string }
     | { kind: 'file'; name: string; url: string; durationSec: number };
+
+export const PRESET_AUDIO_TRACKS = [
+    {
+        id: 'experience-violin',
+        name: 'Experience — Violino',
+        url: '/tracks/experience-violin.mp3',
+        durationSec: 247
+    }
+] as const;
 
 type ViolinNoteEvent = {
     beat: number;
@@ -38,8 +48,11 @@ const PHRASE_LENGTH_BEATS = 32;
 class BackingTrackEngine {
     private audioEl: HTMLAudioElement | null = null;
     private objectUrl: string | null = null;
-    private source: BackingTrackSource = { kind: 'builtin-violin', name: 'Violino Neoclássico (Teste)' };
-    private volume = 0.7; // 0..1
+    private source: BackingTrackSource = {
+        kind: 'preset-url',
+        ...PRESET_AUDIO_TRACKS[0]
+    };
+    private volume = 0.78; // 0..1
     private offsetSec = 0; // Positive = audio starts later; Negative = audio starts earlier into track
     private playbackRate = 1.0;
 
@@ -93,6 +106,20 @@ class BackingTrackEngine {
     public selectBuiltinViolin(): BackingTrackSource {
         this.stop();
         this.source = { kind: 'builtin-violin', name: 'Violino Neoclássico (Teste)' };
+        return this.source;
+    }
+
+    public selectPresetUrl(presetId: string): BackingTrackSource {
+        this.stop();
+        const found = PRESET_AUDIO_TRACKS.find((p) => p.id === presetId) ?? PRESET_AUDIO_TRACKS[0];
+        if (!this.audioEl || !this.audioEl.src.endsWith(found.url)) {
+            const el = new Audio(found.url);
+            el.preload = 'auto';
+            el.volume = this.volume;
+            el.playbackRate = this.playbackRate;
+            this.audioEl = el;
+        }
+        this.source = { kind: 'preset-url', ...found };
         return this.source;
     }
 
@@ -165,7 +192,17 @@ class BackingTrackEngine {
 
         if (this.source.kind === 'none') return;
 
-        if (this.source.kind === 'file' && this.audioEl) {
+        if (this.source.kind === 'preset-url') {
+            if (!this.audioEl || !this.audioEl.src.endsWith(this.source.url)) {
+                const el = new Audio(this.source.url);
+                el.preload = 'auto';
+                el.volume = this.volume;
+                el.playbackRate = this.playbackRate;
+                this.audioEl = el;
+            }
+        }
+
+        if ((this.source.kind === 'file' || this.source.kind === 'preset-url') && this.audioEl) {
             const targetAudioSec = fromSheetSec - this.offsetSec;
             this.audioEl.volume = this.volume;
             this.audioEl.playbackRate = this.playbackRate;

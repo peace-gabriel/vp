@@ -93,7 +93,7 @@ export function useSheetFollower({
     timelineRef.current = timeline;
 
     const totalDurationSec = useMemo(() => {
-        if (backingSource.kind === 'file' && backingSource.durationSec > 0) {
+        if ((backingSource.kind === 'file' || backingSource.kind === 'preset-url') && backingSource.durationSec > 0) {
             return Math.max(timeline.totalDurationSec, backingSource.durationSec);
         }
         return timeline.totalDurationSec;
@@ -451,6 +451,11 @@ export function useSheetFollower({
         setBackingOffsetSecState(backingTrackEngine.getOffsetSec());
     }, []);
 
+    const selectBackingPreset = useCallback((presetId: string) => {
+        stopSync();
+        setBackingSource(backingTrackEngine.selectPresetUrl(presetId));
+    }, [stopSync]);
+
     const selectBackingBuiltin = useCallback(() => {
         stopSync();
         setBackingSource(backingTrackEngine.selectBuiltinViolin());
@@ -556,6 +561,7 @@ export function useSheetFollower({
         backingOffsetSec,
         setBackingVolume,
         setBackingOffsetSec,
+        selectBackingPreset,
         selectBackingBuiltin,
         selectBackingNone,
         loadBackingFile,
