@@ -41,27 +41,33 @@ export type BuiltinSheetPreset = {
 export const BUILTIN_SHEETS: BuiltinSheetPreset[] = [
     {
         id: 'experience-duet',
-        title: '🎻 Experience — Dueto Calibrado (0.75x)',
-        composer: '80 BPM · 1/16 · Offset -4.5s · Tr -3',
+        title: '🎻 Experience — Piano + Violino',
+        composer: 'Intro Piano Solo (4.5s) → Violino',
         defaultBpm: 80,
-        defaultStepsPerBeat: 4,
-        defaultOffsetSec: -4.5,
-        defaultSpeed: 0.75,
+        defaultStepsPerBeat: 2, // 1/8 = 0.375s per step -> 12 steps = 4.50s exact intro before violin enters!
+        defaultOffsetSec: 0,
+        defaultSpeed: 1,
         defaultTranspose: -3,
         defaultBackingPresetId: 'experience-violin',
-        sheet: `Transpose -3
-[ef] s u s f s u s f s u s f s u s
-[tf] s u s f s u s f s u s f s u s
-[uf] a u a f a u a f a u a f a u a
-[if] s i s d s i s f s i s g s i u
-[60ts] u f u s u f u s u f u s u f u
-[8wts] u f u s u f u s u f u s u f u
-[0wrs] a f u s a f u s a f u s a f u
-[qets] u f u s u f u s u f u s u f u
-[60ts] u f u s u f u s u f u s u f u
-[8wts] u f u s u f u s u f u s u f u
-[0wrs] a f u s a f u s a f u s a f u
-[qets] u f u s u f u s u f u s u f u`
+        sheet: `Transpose -3 · Intro Piano Solo (o violino entra na linha 3)
+[ef] s u s f s
+[tf] s u s f s
+[60t] u f u s u f u
+[8wt] u f u s u f u
+[0wr] a f u s a f u
+[qet] u f u s u f u
+[60t] u f u s u f u
+[8wt] u f u s u f u
+[0wr] a f u s a f u
+[qet] u f u s u f u
+[60ts] u f u s u f u
+[8wts] u f u s u f u
+[0wrs] a f u s a f u
+[qets] u f u s u f u
+[60ts] u f u s u f u
+[8wts] u f u s u f u
+[0wrs] a f u s a f u
+[qets] u f u s u f u`
     },
     {
         id: 'neoclassical-duet',

@@ -49,11 +49,11 @@ export function useSheetFollower({
     const [isAutoPlaying, setIsAutoPlaying] = useState(false);
     const [autoPlayBpm, setAutoPlayBpm] = useState<number>(() => {
         const stored = Number(localStorage.getItem('vp_sheet_bpm'));
-        return Number.isFinite(stored) && stored >= 30 && stored <= 300 ? stored : 93;
+        return Number.isFinite(stored) && stored >= 30 && stored <= 300 ? stored : 80;
     });
     const [stepsPerBeat, setStepsPerBeatState] = useState<2 | 4>(() => {
         const stored = Number(localStorage.getItem('vp_sheet_subdivision'));
-        return stored === 2 ? 2 : 4;
+        return stored === 4 ? 4 : 2;
     });
     const [rawSheet, setRawSheet] = useState<string>(() => {
         return localStorage.getItem('vp_sheet_follower_text') ?? BUILTIN_SHEETS[0].sheet;
@@ -605,14 +605,12 @@ export function useSheetFollower({
                 return;
             }
 
-            // Compute exact delay to next token using absolute timeline (zero cumulative setTimeout drift!)
-            const nextExpectedSec = timelineRef.current.tokenTimes.get(nextPlayable) ?? (startSec + 0.2);
-            const audioSec = backingTrackEngine.getAudioSheetTimeSec();
-            const currentSheetSec = audioSec !== null
-                ? audioSec
-                : startSec + ((performance.now() - startPerf) / 1000) * backingSpeed;
+            // Compute exact delay to next token using monotonic performance clock (never spikes to 16ms on audio seek)
+            const nextExpectedSec = timelineRef.current.tokenTimes.get(nextPlayable) ?? (startSec + baseStepMs / 1000);
+            const currentSheetSec = startSec + ((performance.now() - startPerf) / 1000) * backingSpeed;
             const remainingSheetSec = nextExpectedSec - currentSheetSec;
-            const nextDelay = Math.max(16, Math.round((remainingSheetSec / backingSpeed) * 1000));
+            const minSafeDelay = Math.max(40, Math.round(baseStepMs * 0.5));
+            const nextDelay = Math.max(minSafeDelay, Math.round((remainingSheetSec / backingSpeed) * 1000));
 
             const nextTimer = window.setTimeout(scheduleNextStep, nextDelay);
             timers.push(nextTimer);
