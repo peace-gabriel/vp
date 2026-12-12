@@ -42,16 +42,16 @@ export const BUILTIN_SHEETS: BuiltinSheetPreset[] = [
     {
         id: 'experience-duet',
         title: '🎻 Experience — Piano + Violino',
-        composer: 'Intro Piano Solo (4.5s) → Violino',
-        defaultBpm: 80,
-        defaultStepsPerBeat: 2, // 1/8 = 0.375s per step -> 12 steps = 4.50s exact intro before violin enters!
+        composer: '68 BPM · Intro Piano (4.5s) → Violino',
+        defaultBpm: 68,
+        defaultStepsPerBeat: 2, // 1/8 = 0.44s per step (~2.2 notes/sec, comfortable & musical)
         defaultOffsetSec: 0,
         defaultSpeed: 1,
         defaultTranspose: -3,
         defaultBackingPresetId: 'experience-violin',
         sheet: `Transpose -3 · Intro Piano Solo (o violino entra na linha 3)
-[ef] s u s f s
-[tf] s u s f s
+[ef] s u s f
+[tf] s u s f
 [60t] u f u s u f u
 [8wt] u f u s u f u
 [0wr] a f u s a f u
@@ -60,10 +60,6 @@ export const BUILTIN_SHEETS: BuiltinSheetPreset[] = [
 [8wt] u f u s u f u
 [0wr] a f u s a f u
 [qet] u f u s u f u
-[60ts] u f u s u f u
-[8wts] u f u s u f u
-[0wrs] a f u s a f u
-[qets] u f u s u f u
 [60ts] u f u s u f u
 [8wts] u f u s u f u
 [0wrs] a f u s a f u

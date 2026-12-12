@@ -559,6 +559,26 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                             {isAutoPlaying ? 'Pausar Demo' : 'Ouvir Demo'}
                         </button>
 
+                        <div className="pill-cluster" title="Andamento do piano e do guia (BPM)">
+                            <button
+                                type="button"
+                                className="icon-btn compact-step-btn"
+                                onClick={() => onAutoPlayBpmChange(autoPlayBpm - 5)}
+                                title="Mais devagar (-5 BPM)"
+                            >
+                                −
+                            </button>
+                            <span className="sheet-font-badge" style={{ minWidth: '54px' }}>{autoPlayBpm} BPM</span>
+                            <button
+                                type="button"
+                                className="icon-btn compact-step-btn"
+                                onClick={() => onAutoPlayBpmChange(autoPlayBpm + 5)}
+                                title="Mais rápido (+5 BPM)"
+                            >
+                                +
+                            </button>
+                        </div>
+
                         <select
                             className="select-control"
                             style={{ minWidth: 0, width: '74px', padding: '0.28rem 0.35rem', fontSize: '0.75rem', fontWeight: 700 }}

@@ -48,11 +48,11 @@ export function useSheetFollower({
     const [enabled, setEnabled] = useState(false);
     const [isAutoPlaying, setIsAutoPlaying] = useState(false);
     const [autoPlayBpm, setAutoPlayBpm] = useState<number>(() => {
-        const stored = Number(localStorage.getItem('vp_sheet_bpm'));
-        return Number.isFinite(stored) && stored >= 30 && stored <= 300 ? stored : 80;
+        const stored = Number(localStorage.getItem('vp_sheet_bpm_v2'));
+        return Number.isFinite(stored) && stored >= 30 && stored <= 240 ? stored : 68;
     });
     const [stepsPerBeat, setStepsPerBeatState] = useState<2 | 4>(() => {
-        const stored = Number(localStorage.getItem('vp_sheet_subdivision'));
+        const stored = Number(localStorage.getItem('vp_sheet_subdivision_v2'));
         return stored === 4 ? 4 : 2;
     });
     const [rawSheet, setRawSheet] = useState<string>(() => {
@@ -338,14 +338,14 @@ export function useSheetFollower({
     }, [cursor, enabled, tokens]);
 
     const handleSetBpm = useCallback((bpm: number) => {
-        const clamped = Math.max(30, Math.min(300, Math.round(bpm) || 93));
+        const clamped = Math.max(30, Math.min(240, Math.round(bpm) || 68));
         setAutoPlayBpm(clamped);
-        localStorage.setItem('vp_sheet_bpm', String(clamped));
+        localStorage.setItem('vp_sheet_bpm_v2', String(clamped));
     }, []);
 
     const handleSetStepsPerBeat = useCallback((sub: 2 | 4) => {
         setStepsPerBeatState(sub);
-        localStorage.setItem('vp_sheet_subdivision', String(sub));
+        localStorage.setItem('vp_sheet_subdivision_v2', String(sub));
     }, []);
 
     const stopAutoPlay = useCallback(() => {
