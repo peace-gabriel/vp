@@ -30,65 +30,9 @@ export type BuiltinSheetPreset = {
     title: string;
     composer: string;
     sheet: string;
-    defaultBpm?: number;
-    defaultStepsPerBeat?: 2 | 4;
-    defaultOffsetSec?: number;
-    defaultSpeed?: number;
-    defaultTranspose?: number;
-    defaultBackingPresetId?: string;
-    defaultViolinEntryNoteNumber?: number; // 0-based playable note index where violin enters
 };
 
 export const BUILTIN_SHEETS: BuiltinSheetPreset[] = [
-    {
-        id: 'experience-duet',
-        title: '🎻 Experience — Piano + Violino',
-        composer: 'Intro Piano (7 linhas) → Violino na linha 8',
-        defaultBpm: 68,
-        defaultStepsPerBeat: 2,
-        defaultOffsetSec: 20.2,
-        defaultSpeed: 1,
-        defaultTranspose: -3,
-        defaultBackingPresetId: 'experience-violin',
-        defaultViolinEntryNoteNumber: 56, // Exact start of line 8: [ef] s u s f...
-        sheet: `Transpose -3 · Intro Piano Solo (o violino entra na linha 8)
-[tf] o [sf] o [tg] o [sf] o
-[0f] r [of] r [0g] r [of] r
-[qf] t [pd] t [qf] t [pg] t
-[ef] u [pf] u [eg] u [pf] [us] d
-[tf] o [sf] o [tg] o [sf] o
-[0f] r [of] r [0g] r [of] r
-[qf] t [pd] t [qs] t [ed]
-[ef] s u s f s u s f s u s f s u s
-[tf] s u s f s u s f s u s f s u s
-[uf] a u a f a u a f a u a f a u a
-[if] s i s d s i s f s i s g s i u
-[60ts] u f u s u f u s u f u s u f u
-[8wts] u f u s u f u s u f u s u f u
-[0wrs] a f u s a f u s a f u s a f u
-[qets] u f u s u f u s u f u s u f u
-[60ts] u f u s u f u s u f u s u f u
-[8wts] u f u s u f u s u f u s u f u
-[0wrs] a f u s a f u s a f u s a f u
-[qets] u f u s u f u s u f u s u f u`
-    },
-    {
-        id: 'neoclassical-duet',
-        title: 'Dueto Neoclássico (Piano + Violino)',
-        composer: 'Prática com Violino',
-        defaultBpm: 90,
-        defaultStepsPerBeat: 2,
-        defaultSpeed: 1,
-        defaultTranspose: 0,
-        sheet: `[ep] u [tp] u [ep] u [tp] u
-[wo] u [to] u [wo] u [to] u
-[wo] u [ro] u [wo] u [ro] u
-[wo] y [ro] y [wo] y [ro] y
-[ep] [us] a [tps] [uf] g [epf] u [tp] u
-[wo] [ua] s [toa] [us] d [wos] u [to] u
-[wo] [ua] p [roa] [uf] g [wof] u [ro] u
-[wo] [ya] p [roa] y [wo] y [ro] y`
-    },
     {
         id: 'fur-elise',
         title: 'Für Elise',
@@ -110,6 +54,13 @@ f D f D f a d s [6p] 0 e t u p | [3a] 7 w u s a [6p]`
         sheet: `[8f] w t u [5d] 9 w r [6s] 0 e t [3a] 7 0 w
 [4p] 8 q e [1o] 5 8 0 [4p] 8 q e [5a] 9 w r
 [8f] [5d] [6s] [3a] [4p] [1o] [4p] [5a] [8s]`
+    },
+    {
+        id: 'river-flows',
+        title: 'Exemplo Acordes [ep] u [tp]',
+        composer: 'Prática de Acordes',
+        sheet: `[ep] u [tp] u [ep] u [tp] u | [qp] t [wp] y [ep] u [rp] i
+[tuo] f d s | [eyp] d s a | [qti] s a p | [wry] a p o`
     }
 ];
 
@@ -222,49 +173,4 @@ export function findNextPlayableIndex(tokens: SheetToken[], fromIndex: number): 
         if (t.kind === 'note' || t.kind === 'chord') return i;
     }
     return tokens.length;
-}
-
-export type SheetTimeline = {
-    tokenTimes: Map<number, number>; // token index -> expected time in seconds
-    playableIndices: number[];
-    totalDurationSec: number;
-};
-
-/**
- * Computes expected timestamp (seconds) for every playable token based on BPM,
- * note subdivision (stepsPerBeat: 2 = 1/8 eighth notes, 4 = 1/16 sixteenth notes),
- * and explicit pause markers (., -, ,, |).
- * Newlines do NOT add artificial delay because VP sheets use newlines to separate bars.
- */
-export function computeSheetTimeline(
-    tokens: SheetToken[],
-    bpm: number,
-    stepsPerBeat: 2 | 4 = 4
-): SheetTimeline {
-    const stepSec = Math.max(0.055, (60 / Math.max(30, bpm)) / stepsPerBeat);
-    const tokenTimes = new Map<number, number>();
-    const playableIndices: number[] = [];
-
-    let currentSec = 0;
-    let seenFirstNote = false;
-
-    for (let i = 0; i < tokens.length; i += 1) {
-        const tok = tokens[i];
-        if (tok.kind === 'note' || tok.kind === 'chord') {
-            if (seenFirstNote) {
-                currentSec += stepSec;
-            }
-            seenFirstNote = true;
-            tokenTimes.set(i, currentSec);
-            playableIndices.push(i);
-        } else if (seenFirstNote && tok.kind === 'pause') {
-            currentSec += stepSec * Math.min(3.5, tok.pauseBeats);
-        }
-    }
-
-    return {
-        tokenTimes,
-        playableIndices,
-        totalDurationSec: seenFirstNote ? currentSec + stepSec * 1.5 : 0
-    };
 }

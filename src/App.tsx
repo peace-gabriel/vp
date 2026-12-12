@@ -24,7 +24,6 @@ import { audioEngine, type LoadingState, type MetronomeConfig } from './audio/Pi
 import { midiManager, type MidiDeviceInfo } from './audio/MidiManager';
 import { sessionRecorder } from './audio/Recorder';
 import { parseVirtualPianoSheet } from './music/sheetParser';
-import { BUILTIN_SHEETS } from './music/sheetFollower';
 import { useTrainer } from './hooks/useTrainer';
 import { useSheetFollower } from './hooks/useSheetFollower';
 import type { PlayedNote } from './components/canvas/NoteColumns';
@@ -195,7 +194,6 @@ function App() {
   }, [removeNote]);
 
   const sheetFollower = useSheetFollower({
-    transpose,
     onAutoPlayNote: handleAutoPlayNoteDirect,
     onAutoReleaseNote: handleAutoReleaseNoteDirect,
     onStopAll: releaseAllActiveNotes
@@ -403,49 +401,6 @@ function App() {
     sheetFollower.setEnabled(false);
   }, [sheetFollower]);
 
-  const handleLoadBackingFile = useCallback(async (file: File) => {
-    try {
-      const src = await sheetFollower.loadBackingFile(file);
-      if (src.kind === 'file') {
-        notify('success', `Faixa carregada: ${src.name}`);
-      }
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Erro ao carregar áudio.');
-    }
-  }, [notify, sheetFollower]);
-
-  const handleSelectSheetPreset = useCallback((presetId: string) => {
-    const preset = BUILTIN_SHEETS.find((s) => s.id === presetId);
-    if (!preset) return;
-    sheetFollower.loadSheet(preset.sheet, preset.title);
-    if (preset.defaultBpm !== undefined) sheetFollower.setAutoPlayBpm(preset.defaultBpm);
-    if (preset.defaultStepsPerBeat !== undefined) sheetFollower.setStepsPerBeat(preset.defaultStepsPerBeat);
-    if (preset.defaultOffsetSec !== undefined) sheetFollower.setBackingOffsetSec(preset.defaultOffsetSec);
-    if (preset.defaultSpeed !== undefined) sheetFollower.setBackingSpeed(preset.defaultSpeed);
-    if (preset.defaultBackingPresetId) sheetFollower.selectBackingPreset(preset.defaultBackingPresetId);
-    sheetFollower.setViolinEntryByPlayableOrder(preset.defaultViolinEntryNoteNumber ?? null);
-    if (preset.defaultTranspose !== undefined) {
-      setTranspose(preset.defaultTranspose);
-      audioEngine.setTranspose(preset.defaultTranspose);
-      localStorage.setItem('vp_transpose', JSON.stringify(preset.defaultTranspose));
-    }
-    notify('success', `Preset carregado: ${preset.title}`);
-  }, [notify, sheetFollower]);
-
-  const handleMarkViolinEntry = useCallback(() => {
-    const res = sheetFollower.markViolinEntryAtCursor();
-    if (res) {
-      notify('success', `🎻 Violino marcado para entrar aos ${res.entrySec.toFixed(1)}s! Volte ao início e aperte Play.`);
-    }
-  }, [notify, sheetFollower]);
-
-  const handleAutoFitBpm = useCallback(() => {
-    const res = sheetFollower.autoFitBpmToTrack();
-    if (res) {
-      notify('success', `Auto-Sync aplicado: ${res.bpm} BPM (${res.stepsPerBeat === 4 ? '1/16' : '1/8'})`);
-    }
-  }, [notify, sheetFollower]);
-
   const handleToggleSheetFollower = useCallback(() => {
     sheetFollower.setEnabled((prev) => {
       const next = !prev;
@@ -595,37 +550,13 @@ function App() {
           chordMatchedNotes={sheetFollower.chordMatchedNotes}
           stats={sheetFollower.stats}
           onLoadSheet={sheetFollower.loadSheet}
-          onSelectPreset={handleSelectSheetPreset}
           onReset={sheetFollower.reset}
           onJumpTo={sheetFollower.jumpTo}
           onClose={handleCloseSheetFollower}
           isAutoPlaying={sheetFollower.isAutoPlaying}
           autoPlayBpm={sheetFollower.autoPlayBpm}
           onAutoPlayBpmChange={sheetFollower.setAutoPlayBpm}
-          stepsPerBeat={sheetFollower.stepsPerBeat}
-          onStepsPerBeatChange={sheetFollower.setStepsPerBeat}
           onToggleAutoPlay={sheetFollower.toggleAutoPlay}
-          isSyncActive={sheetFollower.isSyncActive}
-          countdown={sheetFollower.countdown}
-          elapsedSec={sheetFollower.elapsedSec}
-          totalDurationSec={sheetFollower.totalDurationSec}
-          pacemakerIndex={sheetFollower.pacemakerIndex}
-          timing={sheetFollower.timing}
-          onToggleSyncMode={sheetFollower.toggleSyncMode}
-          backingSource={sheetFollower.backingSource}
-          backingVolume={sheetFollower.backingVolume}
-          backingOffsetSec={sheetFollower.backingOffsetSec}
-          backingSpeed={sheetFollower.backingSpeed}
-          violinEntryIndex={sheetFollower.violinEntryIndex}
-          onBackingVolumeChange={sheetFollower.setBackingVolume}
-          onBackingOffsetChange={sheetFollower.setBackingOffsetSec}
-          onBackingSpeedChange={sheetFollower.setBackingSpeed}
-          onMarkViolinEntry={handleMarkViolinEntry}
-          onAutoFitBpm={handleAutoFitBpm}
-          onSelectBackingPreset={sheetFollower.selectBackingPreset}
-          onSelectBackingBuiltin={sheetFollower.selectBackingBuiltin}
-          onSelectBackingNone={sheetFollower.selectBackingNone}
-          onLoadBackingFile={handleLoadBackingFile}
         />
       )}
 

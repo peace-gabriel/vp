@@ -1,26 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
     Check,
-    Clock,
     Edit3,
     GripHorizontal,
     Maximize2,
     Minimize2,
-    Music,
     Pause,
     Play,
     RotateCcw,
-    SlidersHorizontal,
-    Square,
-    Upload,
-    Volume2,
     ZoomIn,
     ZoomOut,
     X
 } from 'lucide-react';
 import { BUILTIN_SHEETS, type SheetToken } from '../../music/sheetFollower';
-import type { BackingTrackSource } from '../../audio/BackingTrackEngine';
-import type { TimingMetrics } from '../../hooks/useSheetFollower';
 
 type WindowBounds = {
     x: number;
@@ -43,46 +35,14 @@ interface SheetFollowerPanelProps {
         finished: boolean;
     };
     onLoadSheet: (text: string, title?: string) => void;
-    onSelectPreset: (presetId: string) => void;
     onReset: () => void;
     onJumpTo: (index: number) => void;
     onClose: () => void;
     isAutoPlaying: boolean;
     autoPlayBpm: number;
     onAutoPlayBpmChange: (bpm: number) => void;
-    stepsPerBeat: 2 | 4;
-    onStepsPerBeatChange: (sub: 2 | 4) => void;
     onToggleAutoPlay: () => void;
-    // Duet & Timing Sync
-    isSyncActive: boolean;
-    countdown: number;
-    elapsedSec: number;
-    totalDurationSec: number;
-    pacemakerIndex: number;
-    timing: TimingMetrics;
-    onToggleSyncMode: () => void;
-    backingSource: BackingTrackSource;
-    backingVolume: number;
-    backingOffsetSec: number;
-    backingSpeed: number;
-    violinEntryIndex: number | null;
-    onBackingVolumeChange: (vol: number) => void;
-    onBackingOffsetChange: (sec: number) => void;
-    onBackingSpeedChange: (rate: number) => void;
-    onMarkViolinEntry: () => void;
-    onAutoFitBpm: () => void;
-    onSelectBackingPreset: (presetId: string) => void;
-    onSelectBackingBuiltin: () => void;
-    onSelectBackingNone: () => void;
-    onLoadBackingFile: (file: File) => Promise<void>;
 }
-
-const formatClock = (sec: number) => {
-    const clamped = Math.max(0, Math.floor(sec));
-    const m = Math.floor(clamped / 60);
-    const s = clamped % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-};
 
 const MIN_WIDTH = 420;
 const MIN_HEIGHT = 220;
@@ -146,8 +106,6 @@ interface PlayableTokenButtonProps {
     notes: string[];
     status: 'pending' | 'hit' | 'miss';
     isCurrent: boolean;
-    isPacemaker: boolean;
-    isViolinEntry: boolean;
     matchedMask: number; // bitmask of matched chord keys so memo comparison is primitive!
     onJumpTo: (index: number) => void;
     activeRef: React.RefObject<HTMLButtonElement | null>;
@@ -162,8 +120,6 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
     notes,
     status,
     isCurrent,
-    isPacemaker,
-    isViolinEntry,
     matchedMask,
     onJumpTo,
     activeRef
@@ -173,12 +129,9 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
         <button
             ref={isCurrent ? activeRef : undefined}
             type="button"
-            onClick={(e) => {
-                onJumpTo(index);
-                e.currentTarget.blur();
-            }}
-            className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} status-${status} ${isCurrent ? 'is-current' : ''} ${isPacemaker ? 'is-pacemaker' : ''} ${isViolinEntry ? 'is-violin-entry' : ''}`}
-            title={isViolinEntry ? `🎻 Violino entra aqui · Notas: ${notes.join(' + ')}` : `Notas: ${notes.join(' + ')} (clique para pular aqui)`}
+            onClick={() => onJumpTo(index)}
+            className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} status-${status} ${isCurrent ? 'is-current' : ''}`}
+            title={`Notas: ${notes.join(' + ')} (clique para pular aqui)`}
         >
             {showBrackets && <span className="sheet-bracket">{openBracket}</span>}
             {keys.map((k, kIdx) => {
@@ -206,37 +159,13 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     chordMatchedNotes,
     stats,
     onLoadSheet,
-    onSelectPreset,
     onReset,
     onJumpTo,
     onClose,
     isAutoPlaying,
     autoPlayBpm,
     onAutoPlayBpmChange,
-    stepsPerBeat,
-    onStepsPerBeatChange,
-    onToggleAutoPlay,
-    isSyncActive,
-    countdown,
-    elapsedSec,
-    totalDurationSec,
-    pacemakerIndex,
-    timing,
-    onToggleSyncMode,
-    backingSource,
-    backingVolume,
-    backingOffsetSec,
-    backingSpeed,
-    violinEntryIndex,
-    onBackingVolumeChange,
-    onBackingOffsetChange,
-    onBackingSpeedChange,
-    onMarkViolinEntry,
-    onAutoFitBpm,
-    onSelectBackingPreset,
-    onSelectBackingBuiltin,
-    onSelectBackingNone,
-    onLoadBackingFile
+    onToggleAutoPlay
 }) => {
     const [fontSize, setFontSize] = useState<number>(() => {
         const stored = Number(localStorage.getItem('vp_sheet_font_size'));
@@ -245,7 +174,6 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     const [bounds, setBounds] = useState<WindowBounds>(loadStoredBounds);
     const [isExpanded, setIsExpanded] = useState(false);
     const [editing, setEditing] = useState(false);
-    const [showAdvancedSync, setShowAdvancedSync] = useState(false);
     const [draftText, setDraftText] = useState(rawSheet);
     const [draftTitle, setDraftTitle] = useState(title);
 
@@ -286,9 +214,8 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
         if (Math.abs(tokenTop - lastScrolledLineYRef.current) < 6) return;
         lastScrolledLineYRef.current = tokenTop;
 
-        // Measure actual rendered row height (token + flex gap + line-break spacer) so exactly 1 full previous line stays visible
-        const realRowHeight = activeEl.offsetHeight + 30;
-        const targetScrollTop = Math.max(0, tokenTop - realRowHeight - 12);
+        const oneLineHeight = Math.round(fontSize * 1.95);
+        const targetScrollTop = Math.max(0, tokenTop - oneLineHeight - 14);
         viewport.scrollTo({
             top: targetScrollTop,
             behavior: 'smooth'
@@ -449,7 +376,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                         onChange={(e) => {
                             const preset = BUILTIN_SHEETS.find((s) => s.title === e.target.value);
                             if (preset) {
-                                onSelectPreset(preset.id);
+                                onLoadSheet(preset.sheet, preset.title);
                                 lastScrolledLineYRef.current = -1;
                                 setEditing(false);
                             }
@@ -474,6 +401,31 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                 </div>
 
                 <div className="sheet-header-right">
+                    <div className="pill-cluster" title="Auto-Play da partitura com velocidade em BPM">
+                        <button
+                            type="button"
+                            className={`btn compact-toggle ${isAutoPlaying ? 'active' : ''}`}
+                            onClick={onToggleAutoPlay}
+                            style={{ minHeight: '28px', padding: '0.25rem 0.55rem' }}
+                            title={isAutoPlaying ? 'Pausar Auto-Play' : 'Tocar partitura automaticamente'}
+                        >
+                            {isAutoPlaying ? <Pause size={13} /> : <Play size={13} />}
+                            {isAutoPlaying ? 'Pausar' : 'Auto'}
+                        </button>
+                        <input
+                            type="number"
+                            min={30}
+                            max={300}
+                            step={5}
+                            value={autoPlayBpm}
+                            onChange={(e) => onAutoPlayBpmChange(Number(e.target.value))}
+                            className="bpm-input"
+                            aria-label="BPM do Auto-Play"
+                            title="Velocidade (BPM)"
+                        />
+                        <span className="sheet-bpm-unit">BPM</span>
+                    </div>
+
                     <div className="pill-cluster">
                         <button
                             type="button"
@@ -496,11 +448,12 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
 
                     <button
                         type="button"
-                        className="icon-btn"
+                        className="btn compact-toggle"
                         onClick={handleToggleExpand}
                         title={isExpanded ? 'Restaurar tamanho' : 'Expandir janela'}
                     >
                         {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                        {isExpanded ? 'Restaurar' : 'Expandir'}
                     </button>
 
                     <button
@@ -534,212 +487,6 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                     </button>
                 </div>
             </div>
-
-            {!editing && (
-                <>
-                    <div className="sheet-duet-bar">
-                        <button
-                            type="button"
-                            className="btn btn-primary compact-toggle"
-                            onClick={onToggleSyncMode}
-                            style={{ minHeight: '30px', padding: '0.28rem 0.72rem' }}
-                            title="Tocar junto com o violino seguindo o Guia de Tempo"
-                        >
-                            {countdown > 0 ? (
-                                <>Começando em {countdown}...</>
-                            ) : isSyncActive ? (
-                                <><Square size={12} /> Parar</>
-                            ) : (
-                                <><Music size={13} /> Tocar com Violino</>
-                            )}
-                        </button>
-
-                        <button
-                            type="button"
-                            className={`btn compact-toggle ${isAutoPlaying ? 'active' : ''}`}
-                            onClick={onToggleAutoPlay}
-                            style={{ minHeight: '30px', padding: '0.28rem 0.65rem' }}
-                            title="Ouvir o piano + violino tocando juntos automaticamente"
-                        >
-                            {isAutoPlaying ? <Pause size={13} /> : <Play size={13} />}
-                            {isAutoPlaying ? 'Pausar Demo' : 'Ouvir Demo'}
-                        </button>
-
-                        <div className="pill-cluster" title="Andamento do piano e do guia (BPM)">
-                            <button
-                                type="button"
-                                className="icon-btn compact-step-btn"
-                                onClick={() => onAutoPlayBpmChange(autoPlayBpm - 5)}
-                                title="Mais devagar (-5 BPM)"
-                            >
-                                −
-                            </button>
-                            <span className="sheet-font-badge" style={{ minWidth: '54px' }}>{autoPlayBpm} BPM</span>
-                            <button
-                                type="button"
-                                className="icon-btn compact-step-btn"
-                                onClick={() => onAutoPlayBpmChange(autoPlayBpm + 5)}
-                                title="Mais rápido (+5 BPM)"
-                            >
-                                +
-                            </button>
-                        </div>
-
-                        <select
-                            className="select-control"
-                            style={{ minWidth: 0, width: '74px', padding: '0.28rem 0.35rem', fontSize: '0.75rem', fontWeight: 700 }}
-                            value={backingSpeed}
-                            onChange={(e) => {
-                                onBackingSpeedChange(Number(e.target.value));
-                                e.target.blur();
-                            }}
-                            title="Velocidade do violino e do guia de tempo juntos"
-                            aria-label="Velocidade"
-                        >
-                            <option value={0.6}>0.6x</option>
-                            <option value={0.75}>0.75x</option>
-                            <option value={0.85}>0.85x</option>
-                            <option value={1}>1.0x</option>
-                            <option value={1.15}>1.15x</option>
-                        </select>
-
-                        {backingSource.kind !== 'none' && (
-                            <div className="sheet-duet-vol" title="Volume do violino">
-                                <Volume2 size={13} />
-                                <input
-                                    type="range"
-                                    min="0"
-                                    max="1"
-                                    step="0.05"
-                                    value={backingVolume}
-                                    onChange={(e) => onBackingVolumeChange(parseFloat(e.target.value))}
-                                    style={{ width: '56px' }}
-                                />
-                            </div>
-                        )}
-
-                        <button
-                            type="button"
-                            className={`icon-btn ${showAdvancedSync ? 'active' : ''}`}
-                            onClick={() => setShowAdvancedSync((v) => !v)}
-                            title="Ajustes avançados (trocar faixa MP3, BPM, 1/8 vs 1/16, Offset, marcar entrada do violino)"
-                        >
-                            <SlidersHorizontal size={14} />
-                        </button>
-
-                        <div className="sheet-clock-group">
-                            <span className="sheet-clock">
-                                <Clock size={12} /> {formatClock(elapsedSec)} / {formatClock(totalDurationSec)}
-                            </span>
-
-                            {isSyncActive && timing.status !== 'idle' && (
-                                <span className={`sheet-timing-badge timing-${timing.status}`}>
-                                    {timing.status === 'on-time'
-                                        ? 'No tempo'
-                                        : timing.status === 'late'
-                                            ? `Atrasado +${(timing.lastDeltaMs / 1000).toFixed(1)}s`
-                                            : `Adiantado ${(timing.lastDeltaMs / 1000).toFixed(1)}s`}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-
-                    {showAdvancedSync && (
-                        <div className="sheet-duet-bar sheet-advanced-bar">
-                            <select
-                                className="select-control sheet-track-select"
-                                value={backingSource.kind === 'preset-url' ? `preset:${backingSource.id}` : backingSource.kind}
-                                onChange={(e) => {
-                                    const v = e.target.value;
-                                    if (v.startsWith('preset:')) onSelectBackingPreset(v.replace('preset:', ''));
-                                    else if (v === 'builtin-violin') onSelectBackingBuiltin();
-                                    else if (v === 'none') onSelectBackingNone();
-                                    e.target.blur();
-                                }}
-                                aria-label="Faixa de acompanhamento"
-                            >
-                                <option value="preset:experience-violin">🎻 Experience — Violino</option>
-                                <option value="builtin-violin">Violino Neoclássico (Sintético)</option>
-                                <option value="none">Sem áudio (só guia de tempo)</option>
-                                {backingSource.kind === 'file' && (
-                                    <option value="file">🎵 {backingSource.name}</option>
-                                )}
-                            </select>
-
-                            <label className="btn compact-toggle" style={{ minHeight: '26px', padding: '0.2rem 0.5rem' }} title="Carregar faixa própria (.mp3, .wav, .ogg)">
-                                <Upload size={12} /> + MP3/WAV
-                                <input
-                                    type="file"
-                                    accept="audio/*,.mp3,.wav,.ogg,.m4a"
-                                    style={{ display: 'none' }}
-                                    onChange={(e) => {
-                                        const file = e.target.files?.[0];
-                                        if (file) void onLoadBackingFile(file);
-                                        e.target.value = '';
-                                    }}
-                                />
-                            </label>
-
-                            <div className="pill-cluster">
-                                <input
-                                    type="number"
-                                    min={30}
-                                    max={300}
-                                    step={1}
-                                    value={autoPlayBpm}
-                                    onChange={(e) => onAutoPlayBpmChange(Number(e.target.value))}
-                                    className="bpm-input"
-                                    aria-label="BPM"
-                                />
-                                <span className="sheet-bpm-unit">BPM</span>
-                                <button
-                                    type="button"
-                                    className="icon-btn"
-                                    style={{ width: 'auto', padding: '0 0.38rem', fontSize: '0.7rem', fontWeight: 700 }}
-                                    onClick={() => onStepsPerBeatChange(stepsPerBeat === 4 ? 2 : 4)}
-                                >
-                                    {stepsPerBeat === 4 ? '1/16' : '1/8'}
-                                </button>
-                            </div>
-
-                            {(backingSource.kind === 'file' || backingSource.kind === 'preset-url') && (
-                                <>
-                                    <div className="sheet-duet-offset">
-                                        <span>Offset</span>
-                                        <input
-                                            type="number"
-                                            min={-30}
-                                            max={30}
-                                            step={0.5}
-                                            value={backingOffsetSec}
-                                            onChange={(e) => onBackingOffsetChange(Number(e.target.value) || 0)}
-                                            className="bpm-input"
-                                            style={{ width: '44px' }}
-                                        />
-                                        <span>s</span>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className="btn compact-toggle"
-                                        style={{ minHeight: '26px', padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}
-                                        onClick={onMarkViolinEntry}
-                                    >
-                                        🎻 Marcar entrada aqui
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn compact-toggle"
-                                        style={{ minHeight: '26px', padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}
-                                        onClick={onAutoFitBpm}
-                                    >
-                                        Auto-Sync
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                    )}
-                </>
-            )}
 
             {editing ? (
                 <div className="sheet-editor">
@@ -800,8 +547,6 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                         if (tok.kind !== 'note' && tok.kind !== 'chord') return null;
 
                         const isCurrent = idx === cursor;
-                        const isPacemaker = isSyncActive && idx === pacemakerIndex;
-                        const isViolinEntry = violinEntryIndex === idx;
                         return (
                             <PlayableTokenButton
                                 key={tok.id}
@@ -813,8 +558,6 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                                 notes={tok.notes}
                                 status={tok.status}
                                 isCurrent={isCurrent}
-                                isPacemaker={isPacemaker}
-                                isViolinEntry={isViolinEntry}
                                 matchedMask={isCurrent ? currentMatchedMask : 0}
                                 onJumpTo={onJumpTo}
                                 activeRef={activeTokenRef}
@@ -832,15 +575,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                                         <span>·</span>
                                         <span className="sheet-stat-miss">{stats.misses} erros</span>
                                         <span>·</span>
-                                        <span className="sheet-stat-acc">{stats.accuracy}% notas</span>
-                                        {timing.timedCount > 0 && (
-                                            <>
-                                                <span>·</span>
-                                                <span className="sheet-stat-timing">
-                                                    {timing.timingAccuracy}% no tempo (±{timing.avgAbsDeltaMs}ms)
-                                                </span>
-                                            </>
-                                        )}
+                                        <span className="sheet-stat-acc">{stats.accuracy}% precisão ({stats.total} passos)</span>
                                     </div>
                                 </div>
                                 <button type="button" className="btn btn-primary compact-toggle" onClick={onReset}>
@@ -860,11 +595,10 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
 
             <div className="sheet-legend">
                 <span><i className="legend-dot dot-current" /> Atual</span>
-                <span><i className="legend-dot dot-pacemaker" /> Guia de Tempo</span>
                 <span><i className="legend-dot dot-hit" /> Acerto</span>
-                <span><i className="legend-dot dot-miss" /> Erro</span>
+                <span><i className="legend-dot dot-miss" /> Erro (continua)</span>
                 <span><i className="legend-dot dot-shift" /> Shift</span>
-                <span className="sheet-legend-tip">Suba seu MP3/WAV de violino ou teste com o Violino Embutido</span>
+                <span className="sheet-legend-tip">Auto-scroll mantém 4+ linhas visíveis · Arraste para mover</span>
             </div>
 
             <div
