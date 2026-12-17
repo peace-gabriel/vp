@@ -112,8 +112,8 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
         baseUrl: '/soundfonts/upright-kw-small/',
         urls: FREEPATS_UPRIGHT_URLS,
         license: 'CC0-1.0',
-        eq: { low: 2, mid: -1, high: 3 },
-        filterFrequency: 14000,
+        eq: { low: 2.5, mid: 0, high: -3 },
+        filterFrequency: 6800,
         attack: 0.005,
         release: 1.4
     },
@@ -124,8 +124,8 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
         baseUrl: '/soundfonts/upright-kw-bright/',
         urls: FREEPATS_UPRIGHT_URLS,
         license: 'CC0-1.0',
-        eq: { low: 0, mid: -1, high: 5 },
-        filterFrequency: 16000,
+        eq: { low: 1, mid: 0.5, high: -2 },
+        filterFrequency: 7800,
         attack: 0.004,
         release: 1.25
     },
@@ -136,8 +136,8 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
         baseUrl: '/soundfonts/old-piano-fb/',
         urls: FREEPATS_OLD_PIANO_FB_URLS,
         license: 'CC0-1.0',
-        eq: { low: 2, mid: 1, high: 2 },
-        filterFrequency: 13000,
+        eq: { low: 2.5, mid: 1, high: -4 },
+        filterFrequency: 5800,
         attack: 0.006,
         release: 1.5
     },
@@ -187,20 +187,45 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
     },
     {
         id: 'salamander',
-        name: 'Salamander Grand',
+        name: 'Salamander Grand (Studio HD)',
         category: 'Acoustic',
         baseUrl: 'https://tonejs.github.io/audio/salamander/',
         urls: SALAMANDER_URLS,
-        release: 1.5
+        eq: { low: 1, mid: 0, high: 0.5 },
+        filterFrequency: 15000,
+        release: 1.6
+    },
+    {
+        id: 'steinway-concert',
+        name: 'Steinway Concert Grand (HD)',
+        category: 'Acoustic',
+        baseUrl: 'https://tonejs.github.io/audio/salamander/',
+        urls: SALAMANDER_URLS,
+        eq: { low: 2.5, mid: -0.5, high: -1 },
+        filterFrequency: 11500,
+        attack: 0.004,
+        release: 2.1
+    },
+    {
+        id: 'yamaha-c7-stage',
+        name: 'Yamaha C7 Stage Grand (HD)',
+        category: 'Acoustic',
+        baseUrl: 'https://tonejs.github.io/audio/salamander/',
+        urls: SALAMANDER_URLS,
+        eq: { low: 0.5, mid: 1.5, high: 2 },
+        filterFrequency: 14500,
+        attack: 0,
+        release: 1.45
     },
     {
         id: 'sk2-pure',
-        name: 'SK2 Concert Pure',
+        name: 'SK2 Concert Pure (HD)',
         category: 'Acoustic',
         baseUrl: 'https://tonejs.github.io/audio/salamander/',
         urls: SALAMANDER_URLS,
-        eq: { low: -2, mid: 2, high: 8 },
-        release: 1.3
+        eq: { low: -0.5, mid: 1.5, high: 2.5 },
+        filterFrequency: 13500,
+        release: 1.4
     },
     {
         id: 'fluid-grand',
@@ -208,8 +233,9 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
         category: 'Acoustic',
         baseUrl: 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/acoustic_grand_piano-mp3/',
         urls: MIDI_JS_PIANO_URLS,
-        eq: { low: 1, mid: 0, high: 1 },
-        release: 1.2
+        eq: { low: 1.5, mid: 0, high: -2 },
+        filterFrequency: 8200,
+        release: 1.25
     },
     {
         id: 'fluid-bright',
@@ -217,8 +243,9 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
         category: 'Acoustic',
         baseUrl: 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/bright_acoustic_piano-mp3/',
         urls: MIDI_JS_PIANO_URLS,
-        eq: { low: -1, mid: 1, high: 4 },
-        release: 1.1
+        eq: { low: 0, mid: 1, high: -1 },
+        filterFrequency: 9000,
+        release: 1.15
     },
     {
         id: 'musyng-grand',
@@ -227,8 +254,9 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
         baseUrl: 'https://gleitz.github.io/midi-js-soundfonts/MusyngKite/acoustic_grand_piano-mp3/',
         urls: MIDI_JS_PIANO_URLS,
         license: 'CC-BY-SA-3.0',
-        eq: { low: 2, mid: 0, high: 1 },
-        release: 1.2
+        eq: { low: 2, mid: 0, high: -2 },
+        filterFrequency: 8400,
+        release: 1.25
     },
     {
         id: 'fatboy-grand',
@@ -236,8 +264,9 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
         category: 'Acoustic',
         baseUrl: 'https://gleitz.github.io/midi-js-soundfonts/FatBoy/acoustic_grand_piano-mp3/',
         urls: MIDI_JS_PIANO_URLS,
-        eq: { low: 1, mid: 1, high: 2 },
-        release: 1.15
+        eq: { low: 1.5, mid: 0.5, high: -2 },
+        filterFrequency: 8000,
+        release: 1.2
     },
     {
         id: 'fluid-electric-grand',

@@ -36,11 +36,11 @@ const FX_MODE_OPTIONS: Array<{ id: VjMode; name: string }> = [
 ];
 
 const CATEGORY_ORDER: SoundfontCategory[] = [
-    'Local CC0',
-    'Felt & Intimate',
     'Acoustic',
+    'Felt & Intimate',
     'Electric & Keys',
-    'Synth & Pads'
+    'Synth & Pads',
+    'Local CC0'
 ];
 
 interface OverlayProps {
@@ -168,16 +168,16 @@ const Overlay: React.FC<OverlayProps> = ({
 }) => {
     const query = new URLSearchParams(window.location.search);
 
-    const [volume, setVolume] = useState<number>(() => getStored('volume', -5));
+    const [volume, setVolume] = useState<number>(() => getStored('volume_v2', 0));
     const [reverb, setReverb] = useState<number>(() => getStored('reverb', 0.28));
-    const [velocity, setVelocity] = useState<number>(() => getStored('velocity', 0.82));
+    const [velocity, setVelocity] = useState<number>(() => getStored('velocity', 0.88));
     const [starting, setStarting] = useState(false);
     const [showFxDrawer, setShowFxDrawer] = useState(false);
     const [showFineTune, setShowFineTune] = useState(false);
     const [soundfont, setSoundfont] = useState<string>(() => {
-        const sf = query.get('soundfont') ?? getStored('soundfont', 'freepats-upright-kw');
-        if (sf.startsWith('custom-sf2-')) return 'freepats-upright-kw';
-        return audioEngine.availableSoundfonts.some((available) => available.id === sf) ? sf : 'freepats-upright-kw';
+        const sf = query.get('soundfont') ?? getStored('soundfont', 'salamander');
+        if (sf.startsWith('custom-sf2-')) return 'salamander';
+        return audioEngine.availableSoundfonts.some((available) => available.id === sf) ? sf : 'salamander';
     });
     const [sustainToggle, setSustainToggle] = useState<boolean>(() => getStored('sustainToggle', false));
     const [acoustics, setAcoustics] = useState<AcousticSettings>(() => {
@@ -254,7 +254,7 @@ const Overlay: React.FC<OverlayProps> = ({
         const val = parseFloat(e.target.value);
         setVolume(val);
         audioEngine.setVolume(val);
-        saveStored('volume', val);
+        saveStored('volume_v2', val);
     };
 
     const handleReverbChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -646,8 +646,8 @@ const Overlay: React.FC<OverlayProps> = ({
 
                         <div className="fx-grid">
                             <div className="control-group">
-                                <label>Volume ({volume} dB)</label>
-                                <input type="range" min="-30" max="0" step="1" value={volume} onChange={handleVolumeChange} />
+                                <label>Volume ({volume > 0 ? `+${volume}` : volume} dB)</label>
+                                <input type="range" min="-24" max="12" step="1" value={volume} onChange={handleVolumeChange} />
                             </div>
                             <div className="control-group">
                                 <label>Reverb ({Math.round(reverb * 100)}%)</label>

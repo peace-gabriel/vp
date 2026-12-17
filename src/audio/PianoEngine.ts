@@ -98,6 +98,71 @@ export const ACOUSTIC_PRESETS: AcousticPreset[] = [
             toneBrightness: 0.26,
             userEq: { low: 1.5, mid: 2, high: -4.5 }
         }
+    },
+    {
+        id: 'headphone-hifi',
+        name: 'Headphone Hi-Fi',
+        description: 'Curva limpa e encorpada calibrada para fones de ouvido (zero chiado)',
+        reverb: 0.28,
+        settings: {
+            sympatheticResonance: 0.30,
+            mechanicsAmount: 0,
+            stereoPerspective: 0.72,
+            toneBrightness: 0.68,
+            userEq: { low: 2.0, mid: 0.5, high: -1.5 }
+        }
+    },
+    {
+        id: 'midnight-solo',
+        name: 'Midnight Solo',
+        description: 'Noturno, doce e suave sem agudos agressivos (estilo Evgeny Grinko)',
+        reverb: 0.36,
+        settings: {
+            sympatheticResonance: 0.42,
+            mechanicsAmount: 0,
+            stereoPerspective: 0.62,
+            toneBrightness: 0.34,
+            userEq: { low: 2.8, mid: -0.5, high: -4.0 }
+        }
+    },
+    {
+        id: 'anime-ost',
+        name: 'Bright Pop / Anime',
+        description: 'Ataque definido, brilho limpo e presença forte para trilhas de jogos e animes',
+        reverb: 0.30,
+        settings: {
+            sympatheticResonance: 0.28,
+            mechanicsAmount: 0,
+            stereoPerspective: 0.80,
+            toneBrightness: 0.84,
+            userEq: { low: 1.0, mid: 1.2, high: 1.0 }
+        }
+    },
+    {
+        id: 'cathedral-grand',
+        name: 'Cathedral Grand',
+        description: 'Reverb profundo e ressonância longa de catedral épica',
+        reverb: 0.72,
+        settings: {
+            sympatheticResonance: 0.75,
+            mechanicsAmount: 0,
+            stereoPerspective: 1.0,
+            toneBrightness: 0.64,
+            userEq: { low: 3.0, mid: -1.0, high: -0.5 }
+        }
+    },
+    {
+        id: 'warm-wood-room',
+        name: 'Warm Acoustic Room',
+        description: 'Sala de madeira natural com graves cheios e timbre orgânico',
+        reverb: 0.24,
+        settings: {
+            sympatheticResonance: 0.38,
+            mechanicsAmount: 0,
+            stereoPerspective: 0.65,
+            toneBrightness: 0.56,
+            userEq: { low: 2.2, mid: 0.8, high: -2.0 }
+        }
     }
 ];
 
@@ -118,6 +183,7 @@ class PianoAudioEngine {
     private multibandCompressor: Tone.MultibandCompressor | null = null;
     private convolver: Tone.Convolver | null = null;
     private convolverGain: Tone.Gain | null = null;
+    private masterMakeupGain: Tone.Gain | null = null;
     private limiter: Tone.Limiter | null = null;
 
     // Realistic Piano Acoustic Layers
@@ -143,9 +209,9 @@ class PianoAudioEngine {
     public isLoaded = false;
     public availableSoundfonts: PianoSoundfont[] = AVAILABLE_SOUNDFONTS;
     public availableFilterPresets: AudioFilterPreset[] = AVAILABLE_FILTER_PRESETS;
-    public currentSoundfont = 'freepats-upright-kw';
+    public currentSoundfont = 'salamander';
 
-    private currentVolume = -5;
+    private currentVolume = 0;
     private currentReverbWet = 0.28;
     private activeAudioBackend: 'sampler' | 'spessa' = 'sampler';
     private currentSpessaBankId: string | null = null;
@@ -360,11 +426,14 @@ class PianoAudioEngine {
         if (this.reverb) return;
 
         this.analyser = new Tone.Analyser('fft', 256);
-        this.limiter = new Tone.Limiter(-1).connect(this.analyser);
+        this.limiter = new Tone.Limiter(-0.8).connect(this.analyser);
         this.analyser.toDestination();
 
+        // Clean +7.6 dB master makeup gain stage before the soft limiter so headphones get full studio loudness without clipping
+        this.masterMakeupGain = new Tone.Gain(2.4).connect(this.limiter);
+
         // Player-perspective Stereo Field (Bass slightly Left, Treble slightly Right)
-        this.stereoMerge = new Tone.Merge().connect(this.limiter);
+        this.stereoMerge = new Tone.Merge().connect(this.masterMakeupGain);
         this.leftHighShelf = new Tone.Filter({ type: 'highshelf', frequency: 1400, gain: -2 });
         this.leftLowShelf = new Tone.Filter({ type: 'lowshelf', frequency: 320, gain: 2.2 }).connect(this.leftHighShelf);
         this.leftHighShelf.connect(this.stereoMerge, 0, 0);
@@ -416,18 +485,18 @@ class PianoAudioEngine {
         }).connect(this.distortion);
 
         this.compressor = new Tone.Compressor({
-            threshold: -24,
-            ratio: 3.2,
-            attack: 0.005,
-            release: 0.28
+            threshold: -18,
+            ratio: 2.0,
+            attack: 0.008,
+            release: 0.25
         }).connect(this.eq);
 
         this.multibandCompressor = new Tone.MultibandCompressor({
             lowFrequency: 180,
-            highFrequency: 2400,
-            low: { threshold: -26, ratio: 1.5, attack: 0.012, release: 0.22 },
-            mid: { threshold: -28, ratio: 1.4, attack: 0.008, release: 0.2 },
-            high: { threshold: -24, ratio: 1.35, attack: 0.004, release: 0.16 }
+            highFrequency: 2600,
+            low: { threshold: -18, ratio: 1.35, attack: 0.012, release: 0.22 },
+            mid: { threshold: -20, ratio: 1.3, attack: 0.008, release: 0.2 },
+            high: { threshold: -18, ratio: 1.25, attack: 0.006, release: 0.16 }
         }).connect(this.compressor);
 
         this.filter = new Tone.Filter({
@@ -469,9 +538,9 @@ class PianoAudioEngine {
         const filterPreset = this.availableFilterPresets.find((preset) => preset.id === this.currentFilterPresetId)
             ?? this.availableFilterPresets[0];
 
-        const studioLow = this.studioMode ? 1.5 : 0;
-        const studioMid = this.studioMode ? -0.8 : 0;
-        const studioHigh = this.studioMode ? 1.2 : 0;
+        const studioLow = this.studioMode ? 1.2 : 0;
+        const studioMid = this.studioMode ? -0.4 : 0;
+        const studioHigh = 0; // Never add blind high-shelf boost (prevents headphone hiss on sample banks!)
 
         if (this.eq) {
             this.eq.low.value = this.currentEqConfig.low + filterPreset.eq.low + studioLow + this.acoustics.userEq.low;
@@ -489,23 +558,23 @@ class PianoAudioEngine {
         }
 
         if (this.compressor) {
-            this.compressor.threshold.value = this.studioMode ? -28 : -24;
-            this.compressor.ratio.value = this.studioMode ? 2.6 : 4;
-            this.compressor.attack.value = this.studioMode ? 0.006 : 0.003;
-            this.compressor.release.value = this.studioMode ? 0.32 : 0.25;
+            this.compressor.threshold.value = this.studioMode ? -18 : -16;
+            this.compressor.ratio.value = this.studioMode ? 2.0 : 2.6;
+            this.compressor.attack.value = this.studioMode ? 0.008 : 0.005;
+            this.compressor.release.value = this.studioMode ? 0.28 : 0.22;
         }
 
         if (this.multibandCompressor) {
-            const amount = Math.min(1, Math.max(0, filterPreset.multibandAmount ?? (this.studioMode ? 0.18 : 0)));
-            this.multibandCompressor.low.threshold.value = -24 - amount * 10;
-            this.multibandCompressor.mid.threshold.value = -26 - amount * 8;
-            this.multibandCompressor.high.threshold.value = -22 - amount * 7;
-            this.multibandCompressor.low.ratio.value = 1.25 + amount * 2.1;
-            this.multibandCompressor.mid.ratio.value = 1.2 + amount * 1.7;
-            this.multibandCompressor.high.ratio.value = 1.15 + amount * 1.45;
-            this.multibandCompressor.low.release.value = 0.24 + amount * 0.12;
-            this.multibandCompressor.mid.release.value = 0.18 + amount * 0.1;
-            this.multibandCompressor.high.release.value = 0.12 + amount * 0.08;
+            const amount = Math.min(1, Math.max(0, filterPreset.multibandAmount ?? (this.studioMode ? 0.12 : 0)));
+            this.multibandCompressor.low.threshold.value = -18 - amount * 6;
+            this.multibandCompressor.mid.threshold.value = -20 - amount * 5;
+            this.multibandCompressor.high.threshold.value = -18 - amount * 5;
+            this.multibandCompressor.low.ratio.value = 1.2 + amount * 1.4;
+            this.multibandCompressor.mid.ratio.value = 1.15 + amount * 1.2;
+            this.multibandCompressor.high.ratio.value = 1.15 + amount * 1.1;
+            this.multibandCompressor.low.release.value = 0.22 + amount * 0.1;
+            this.multibandCompressor.mid.release.value = 0.16 + amount * 0.08;
+            this.multibandCompressor.high.release.value = 0.12 + amount * 0.06;
         }
 
         if (this.distortion) {
