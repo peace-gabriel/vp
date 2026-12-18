@@ -248,6 +248,37 @@ export function useSheetFollower({
         onStopAll();
     }, [onStopAll]);
 
+    const stepPlayNext = useCallback(() => {
+        setIsAutoPlaying(false);
+        let idx = cursorRef.current;
+        let list = tokensRef.current;
+
+        if (idx >= list.length) {
+            const resetTokens = list.map((tok) =>
+                tok.kind === 'note' || tok.kind === 'chord' ? { ...tok, status: 'pending' as const } : tok
+            );
+            tokensRef.current = resetTokens;
+            setTokens(resetTokens);
+            idx = findNextPlayableIndex(resetTokens, 0);
+            cursorRef.current = idx;
+            setCursor(idx);
+            list = resetTokens;
+        }
+
+        idx = findNextPlayableIndex(list, idx);
+        if (idx >= list.length) return;
+
+        const tok = list[idx];
+        if (tok.kind !== 'note' && tok.kind !== 'chord') return;
+
+        tok.notes.forEach((n) => onAutoPlayNote(n, 0.82));
+        window.setTimeout(() => {
+            tok.notes.forEach((n) => onAutoReleaseNote(n));
+        }, 420);
+
+        advanceWithStatus(idx, 'hit');
+    }, [advanceWithStatus, onAutoPlayNote, onAutoReleaseNote]);
+
     const toggleAutoPlay = useCallback(() => {
         setIsAutoPlaying((prev) => {
             if (prev) {
@@ -352,6 +383,7 @@ export function useSheetFollower({
         setAutoPlayBpm: handleSetBpm,
         toggleAutoPlay,
         stopAutoPlay,
+        stepPlayNext,
         rawSheet,
         sheetTitle,
         tokens,

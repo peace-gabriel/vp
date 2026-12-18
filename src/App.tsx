@@ -553,6 +553,7 @@ function App() {
           autoPlayBpm={sheetFollower.autoPlayBpm}
           onAutoPlayBpmChange={sheetFollower.setAutoPlayBpm}
           onToggleAutoPlay={sheetFollower.toggleAutoPlay}
+          onStepPlay={sheetFollower.stepPlayNext}
         />
       )}
 

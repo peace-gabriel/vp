@@ -10,6 +10,7 @@ import {
     Plus,
     RotateCcw,
     Save,
+    SkipForward,
     Trash2,
     ZoomIn,
     ZoomOut,
@@ -77,6 +78,7 @@ interface SheetFollowerPanelProps {
     autoPlayBpm: number;
     onAutoPlayBpmChange: (bpm: number) => void;
     onToggleAutoPlay: () => void;
+    onStepPlay: () => void;
 }
 
 const MIN_WIDTH = 420;
@@ -209,7 +211,8 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     isAutoPlaying,
     autoPlayBpm,
     onAutoPlayBpmChange,
-    onToggleAutoPlay
+    onToggleAutoPlay,
+    onStepPlay
 }) => {
     const [fontSize, setFontSize] = useState<number>(() => {
         const stored = Number(localStorage.getItem('vp_sheet_font_size'));
@@ -551,6 +554,19 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                         >
                             {isAutoPlaying ? <Pause size={13} /> : <Play size={13} />}
                             {isAutoPlaying ? 'Pausar' : 'Auto'}
+                        </button>
+                        <button
+                            type="button"
+                            className="btn compact-toggle"
+                            onPointerDown={(e) => {
+                                e.preventDefault();
+                                onStepPlay();
+                            }}
+                            style={{ minHeight: '28px', padding: '0.25rem 0.55rem' }}
+                            title="Tocar a nota/acorde atual no seu ritmo (clique a cada batida!)"
+                        >
+                            <SkipForward size={13} />
+                            Passo
                         </button>
                         <input
                             type="range"
