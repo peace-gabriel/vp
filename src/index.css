@@ -1551,3 +1551,48 @@ input[type="checkbox"] {
   color: rgba(203, 213, 225, 0.6);
   padding: 0 0.14em;
 }
+
+/* Rhythmic Sheet Visual Cues (Fast runs, Hold durations, Live BPM progress bar) */
+.sheet-token {
+  position: relative;
+  overflow: hidden;
+}
+
+.sheet-token.rhythm-fast {
+  border-top: 2px solid rgba(56, 189, 248, 0.65);
+  margin-right: -0.06em;
+}
+
+.sheet-token.rhythm-hold {
+  border-bottom: 2px solid rgba(251, 191, 36, 0.65);
+  padding-right: 0.36em;
+}
+
+@keyframes sheet-tempo-sweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.sheet-tempo-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #38bdf8, #fde047);
+  transform-origin: left center;
+  animation: sheet-tempo-sweep var(--step-ms, 280ms) linear forwards;
+  pointer-events: none;
+}
+
+.legend-dot.dot-fast {
+  background: #38bdf8;
+}
+
+.legend-dot.dot-hold {
+  background: #fbbf24;
+}

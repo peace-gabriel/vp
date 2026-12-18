@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     BUILTIN_SHEETS,
+    extractSheetMeta,
     findNextPlayableIndex,
     tokenizeVirtualPianoSheet,
     type SheetToken
@@ -63,6 +64,11 @@ export function useSheetFollower({
         clearChordWindow();
         const parsed = tokenizeVirtualPianoSheet(text);
         const firstIdx = findNextPlayableIndex(parsed, 0);
+        const meta = extractSheetMeta(text);
+        if (meta.bpm) {
+            setAutoPlayBpm(meta.bpm);
+            localStorage.setItem('vp_sheet_bpm', String(meta.bpm));
+        }
         setRawSheet(text);
         setSheetTitle(title);
         setTokens(parsed);
@@ -299,15 +305,9 @@ export function useSheetFollower({
                 return;
             }
 
-            // Play all notes in this token (chord or single note)
+            // Play all notes in this token (chord or single note) respecting fast/normal/hold rhythm!
             const baseStepMs = Math.max(85, Math.round((60 / autoPlayBpm / 2) * 1000));
-            const holdMs = Math.max(70, Math.round(baseStepMs * 0.85));
-
-            tok.notes.forEach((n) => onAutoPlayNote(n, 0.8));
-            const relTimer = window.setTimeout(() => {
-                tok.notes.forEach((n) => onAutoReleaseNote(n));
-            }, holdMs);
-            timers.push(relTimer);
+            const rhythmFactor = tok.rhythm === 'fast' ? 0.55 : 1.0;
 
             // Sum pause markers (dots '....', dashes '-', commas ',', bars '|', newlines) for expressive timing
             let extraPauseBeats = 0;
@@ -317,13 +317,21 @@ export function useSheetFollower({
                 if (between.kind === 'pause') {
                     extraPauseBeats += between.pauseBeats;
                 } else if (between.kind === 'newline') {
-                    extraPauseBeats += 0.35;
+                    extraPauseBeats += 0.25;
                 }
             }
 
+            const nextDelay = Math.max(60, Math.round(baseStepMs * Math.min(4.5, rhythmFactor + extraPauseBeats)));
+            const holdMs = Math.max(65, Math.round(nextDelay * 0.88));
+
+            tok.notes.forEach((n) => onAutoPlayNote(n, 0.8));
+            const relTimer = window.setTimeout(() => {
+                tok.notes.forEach((n) => onAutoReleaseNote(n));
+            }, holdMs);
+            timers.push(relTimer);
+
             advanceWithStatus(idx, 'hit');
 
-            const nextDelay = Math.round(baseStepMs * Math.min(4.5, 1 + extraPauseBeats));
             const nextTimer = window.setTimeout(scheduleNextStep, nextDelay);
             timers.push(nextTimer);
         };

@@ -599,8 +599,8 @@ function App() {
           dpr={[1, 1.25]}
           gl={{ antialias: false, powerPreference: 'high-performance' }}
         >
-          <color attach="background" args={['#020308']} />
-          {sculptureType === 'cubes' && <fog attach="fog" args={['#020308', 48, 175]} />}
+          <color attach="background" args={['#000000']} />
+          {sculptureType === 'cubes' && <fog attach="fog" args={['#000000', 52, 185]} />}
           <ambientLight intensity={0.35} />
           <directionalLight position={[14, 28, 18]} intensity={1.4} />
 

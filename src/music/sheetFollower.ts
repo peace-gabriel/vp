@@ -1,6 +1,7 @@
 import { VIRTUAL_PIANO_MAP } from '../utils/keyMap';
 
 export type SheetTokenStatus = 'pending' | 'hit' | 'miss';
+export type SheetTokenRhythm = 'fast' | 'normal' | 'hold';
 
 export type SheetToken =
     | {
@@ -12,6 +13,8 @@ export type SheetToken =
         keys: string[];       // e.g. ["e", "p"]
         notes: string[];      // e.g. ["A3", "A4"]
         status: SheetTokenStatus;
+        rhythm: SheetTokenRhythm;
+        durationBeats: number;
     }
     | {
         id: string;
@@ -66,6 +69,24 @@ f D f D f a d s [6p] 0 e t u p | [3a] 7 w u s a [6p]`
 
 const META_LINE_REGEX = /^\s*(trans?pose|bpm|tempo|key|capo|\/\/|#)/i;
 
+export function extractSheetMeta(sheet: string): { bpm?: number; transpose?: number } {
+    const meta: { bpm?: number; transpose?: number } = {};
+    const lines = sheet.split(/\r?\n/).slice(0, 12);
+    for (const line of lines) {
+        const bpmMatch = line.match(/\b(?:bpm|tempo)\s*[:=]?\s*(\d{2,3})\b/i);
+        if (bpmMatch) {
+            const val = Number(bpmMatch[1]);
+            if (val >= 30 && val <= 300) meta.bpm = val;
+        }
+        const trMatch = line.match(/trans?pose(?:\s+by)?\s*[:=]?\s*([+-]?\d{1,2})\b/i);
+        if (trMatch) {
+            const val = Number(trMatch[1]);
+            if (val >= -12 && val <= 12) meta.transpose = val;
+        }
+    }
+    return meta;
+}
+
 export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
     const tokens: SheetToken[] = [];
     let counter = 0;
@@ -82,8 +103,21 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
         }
 
         let i = 0;
+        let inFastGroup = false;
         while (i < line.length) {
             const ch = line[i];
+
+            // Fast-run group delimiters: (a s d) marks rapid notes (0.55x beat)
+            if (ch === '(') {
+                inFastGroup = true;
+                i += 1;
+                continue;
+            }
+            if (ch === ')') {
+                inFastGroup = false;
+                i += 1;
+                continue;
+            }
 
             // Preserve rhythm / pause markers: dots (., ..., ......), dashes (-, --), commas (,), bars (|)
             if (ch === '.' || ch === '-' || ch === ',' || ch === '|') {
@@ -99,7 +133,7 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
                     ch === '.' ? rawPause.length * 0.42
                     : ch === '-' ? rawPause.length * 0.55
                     : ch === ',' ? 0.35
-                    : 0.75; // '|'
+                    : 0.45; // '|'
 
                 tokens.push({
                     id: `pause-${counter++}`,
@@ -139,7 +173,9 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
                             closeBracket: closeChar,
                             keys,
                             notes,
-                            status: 'pending'
+                            status: 'pending',
+                            rhythm: inFastGroup ? 'fast' : 'normal',
+                            durationBeats: inFastGroup ? 0.55 : 1.0
                         });
                     }
 
@@ -156,13 +192,33 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
                     raw: ch,
                     keys: [ch],
                     notes: [mapped],
-                    status: 'pending'
+                    status: 'pending',
+                    rhythm: inFastGroup ? 'fast' : 'normal',
+                    durationBeats: inFastGroup ? 0.55 : 1.0
                 });
             }
 
             i += 1;
         }
     });
+
+    // Second pass: mark playable tokens followed by hold pauses (-, --, ...) as rhythm='hold'
+    for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.kind !== 'note' && tok.kind !== 'chord') continue;
+        let extra = 0;
+        for (let k = i + 1; k < tokens.length; k++) {
+            const nxt = tokens[k];
+            if (nxt.kind === 'note' || nxt.kind === 'chord') break;
+            if (nxt.kind === 'pause' && nxt.raw !== '|') {
+                extra += nxt.pauseBeats;
+            }
+        }
+        if (extra >= 0.5) {
+            tok.rhythm = 'hold';
+            tok.durationBeats = Math.min(4.0, 1.0 + extra);
+        }
+    }
 
     return tokens;
 }

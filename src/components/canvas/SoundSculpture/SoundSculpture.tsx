@@ -8,7 +8,6 @@ import { SPECTRUM_PALETTES, type SpectrumPaletteId } from './SpikeSphere';
 const CORE_GRID = 6;
 const CORE_COUNT = CORE_GRID * CORE_GRID * CORE_GRID; // 216 central mini cubes
 const ENV_COUNT = 860; // Full 360° surrounding 3D mini-cube cosmos (no giant stretched rectangles!)
-const DUST_COUNT = 700; // Volumetric cosmic light motes spanning the entire 3D chamber
 const MIN_MIDI = 36;
 const MAX_MIDI = 96;
 
@@ -69,11 +68,6 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
     const { audioDataRef } = useAudioAnalyser();
     const coreMeshRef = useRef<THREE.InstancedMesh>(null);
     const envMeshRef = useRef<THREE.InstancedMesh>(null);
-    const coreWireRef = useRef<THREE.Mesh>(null);
-    const ring1Ref = useRef<THREE.Mesh>(null);
-    const ring2Ref = useRef<THREE.Mesh>(null);
-    const ring3Ref = useRef<THREE.Mesh>(null);
-    const dustRef = useRef<THREE.Points>(null);
     const keyLightRef = useRef<THREE.PointLight>(null);
     const rimLightRef = useRef<THREE.PointLight>(null);
 
@@ -216,20 +210,6 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
         return list;
     }, []);
 
-    // 3. Volumetric 3D starfield / energy dust spanning radius 15..110
-    const dustPositions = useMemo(() => {
-        const arr = new Float32Array(DUST_COUNT * 3);
-        for (let i = 0; i < DUST_COUNT; i++) {
-            const r = 14 + seededRand(i * 5 + 1) * 95;
-            const theta = seededRand(i * 5 + 2) * Math.PI * 2;
-            const phi = Math.acos(2 * seededRand(i * 5 + 3) - 1);
-            arr[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-            arr[i * 3 + 1] = r * Math.cos(phi) * 0.7 + 4;
-            arr[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-        }
-        return arr;
-    }, []);
-
     const geometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
     const dummy = useMemo(() => new THREE.Object3D(), []);
     const tempColor = useMemo(() => new THREE.Color(), []);
@@ -309,33 +289,6 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
         if (rimLightRef.current) {
             rimLightRef.current.color.copy(lightColorB);
             rimLightRef.current.intensity = 1.8 + effTreble * 5.5;
-        }
-
-        if (coreWireRef.current) {
-            const coreScale = 1.6 + effBass * 2.6 * blastSlider + Math.sin(time * 2.2) * 0.25;
-            coreWireRef.current.scale.setScalar(coreScale);
-            coreWireRef.current.rotation.y += (0.5 + effMid * 2.5) * delta;
-            coreWireRef.current.rotation.x += (0.3 + effTreble * 2.0) * delta;
-        }
-
-        // Horizon gravity rings expand/contract directly with music-driven gravity!
-        const ringExpand = 1 + Math.max(-0.35, -dynGravity * 0.16) + effBass * 0.22;
-        if (ring1Ref.current) {
-            ring1Ref.current.scale.setScalar(ringExpand);
-            ring1Ref.current.rotation.z += (0.18 + effMid * 0.8) * delta;
-        }
-        if (ring2Ref.current) {
-            ring2Ref.current.scale.setScalar(ringExpand * (1 + effTreble * 0.14));
-            ring2Ref.current.rotation.z -= (0.12 + effTreble * 0.7) * delta;
-        }
-        if (ring3Ref.current) {
-            ring3Ref.current.scale.setScalar(1 + effBass * 0.35);
-            ring3Ref.current.rotation.z += (0.08 + effBass * 0.5) * delta;
-        }
-
-        if (dustRef.current) {
-            dustRef.current.rotation.y += (0.04 + smoothEnergyRef.current * 0.22) * delta;
-            dustRef.current.rotation.x = Math.sin(time * 0.2) * 0.08;
         }
 
         // === 1. SIMULATE CENTRAL CHAOS MONOLITH (216 cubes) ===
@@ -490,19 +443,13 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
 
     return (
         <group>
-            {/* Hemisphere fill light so cube faces stay vivid and luminous from every angle (never dark/muddy) */}
+            {/* Hemisphere fill light so cube faces stay vivid and luminous from every angle */}
             <hemisphereLight args={['#e0f2fe', '#312e81', 1.35]} />
-            {/* Dynamic reactive lights illuminating the entire 3D cube world */}
+            {/* Dynamic reactive lights illuminating the entire 3D mini-cube field */}
             <pointLight ref={keyLightRef} position={[0, 4, 0]} intensity={4} distance={130} decay={1.4} color="#38bdf8" />
             <pointLight ref={rimLightRef} position={[0, 26, -24]} intensity={2.5} distance={140} decay={1.5} color="#c084fc" />
 
-            {/* Central Singularity / Gravity Core Wireframe */}
-            <mesh ref={coreWireRef} position={[0, 2, 0]}>
-                <icosahedronGeometry args={[1, 1]} />
-                <meshBasicMaterial color="#7dd3fc" wireframe transparent opacity={0.45} toneMapped={false} />
-            </mesh>
-
-            {/* Central Chaos Monolith (216 vibrant crystalline neon cubes) */}
+            {/* Central Chaos Mini-Cube Core (216 vibrant cubes) */}
             <instancedMesh ref={coreMeshRef} args={[geometry, undefined, CORE_COUNT]}>
                 <meshStandardMaterial
                     roughness={0.22}
@@ -513,7 +460,7 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
                 />
             </instancedMesh>
 
-            {/* Full 360° 3D Environment Cubes (520 orbiting rings, horizon pillars & zero-G cube field) */}
+            {/* Full 360° 3D Mini-Cube Environment (860 floating mini cubes on pure black void) */}
             <instancedMesh ref={envMeshRef} args={[geometry, undefined, ENV_COUNT]}>
                 <meshStandardMaterial
                     roughness={0.26}
@@ -523,40 +470,6 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
                     toneMapped={false}
                 />
             </instancedMesh>
-
-            {/* Volumetric 3D Starfield / Energy Dust */}
-            <points ref={dustRef}>
-                <bufferGeometry>
-                    <bufferAttribute attach="attributes-position" args={[dustPositions, 3]} />
-                </bufferGeometry>
-                <pointsMaterial color="#bae6fd" size={0.32} transparent opacity={0.65} sizeAttenuation depthWrite={false} />
-            </points>
-
-            {/* Gravity Well Floor & Horizon Perspective Grid */}
-            <group position={[0, -18, 0]}>
-                <mesh rotation={[-Math.PI / 2, 0, 0]}>
-                    <planeGeometry args={[260, 260]} />
-                    <meshStandardMaterial color="#03050a" roughness={0.22} metalness={0.72} />
-                </mesh>
-                <gridHelper args={[240, 60, '#2563eb', '#0b1528']} position={[0, 0.05, 0]} />
-
-                {/* Concentric pulsing gravity-well rings on the floor */}
-                <mesh ref={ring1Ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.12, 0]}>
-                    <ringGeometry args={[17.6, 18.2, 64]} />
-                    <meshBasicMaterial color="#38bdf8" transparent opacity={0.65} side={THREE.DoubleSide} toneMapped={false} />
-                </mesh>
-                <mesh ref={ring2Ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.14, 0]}>
-                    <ringGeometry args={[32.5, 33.2, 72]} />
-                    <meshBasicMaterial color="#a855f7" transparent opacity={0.45} side={THREE.DoubleSide} toneMapped={false} />
-                </mesh>
-                <mesh ref={ring3Ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.16, 0]}>
-                    <ringGeometry args={[52.0, 52.8, 84]} />
-                    <meshBasicMaterial color="#06b6d4" transparent opacity={0.3} side={THREE.DoubleSide} toneMapped={false} />
-                </mesh>
-            </group>
-
-            {/* Upper Celestial Vault Grid (subtle inverted sky grid above the player) */}
-            <gridHelper args={[240, 40, '#4c1d95', '#090b18']} position={[0, 44, 0]} />
         </group>
     );
 });

@@ -140,6 +140,9 @@ interface PlayableTokenButtonProps {
     keys: string[];
     notes: string[];
     status: 'pending' | 'hit' | 'miss';
+    rhythm: 'fast' | 'normal' | 'hold';
+    durationBeats: number;
+    stepMs: number;
     isCurrent: boolean;
     matchedMask: number; // bitmask of matched chord keys so memo comparison is primitive!
     onJumpTo: (index: number) => void;
@@ -154,19 +157,24 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
     keys,
     notes,
     status,
+    rhythm,
+    durationBeats,
+    stepMs,
     isCurrent,
     matchedMask,
     onJumpTo,
     activeRef
 }) => {
     const showBrackets = Boolean(openBracket && closeBracket);
+    const rhythmTitle = rhythm === 'fast' ? ' · Rápida (½ tempo)' : rhythm === 'hold' ? ' · Segurar' : '';
     return (
         <button
             ref={isCurrent ? activeRef : undefined}
             type="button"
             onClick={() => onJumpTo(index)}
-            className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} status-${status} ${isCurrent ? 'is-current' : ''}`}
-            title={`Notas: ${notes.join(' + ')} (clique para pular aqui)`}
+            className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} rhythm-${rhythm} status-${status} ${isCurrent ? 'is-current' : ''}`}
+            style={isCurrent ? ({ '--step-ms': `${Math.max(90, Math.round(stepMs * durationBeats))}ms` } as React.CSSProperties) : undefined}
+            title={`Notas: ${notes.join(' + ')}${rhythmTitle} (clique para pular aqui)`}
         >
             {showBrackets && <span className="sheet-bracket">{openBracket}</span>}
             {keys.map((k, kIdx) => {
@@ -182,6 +190,7 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
                 );
             })}
             {showBrackets && <span className="sheet-bracket">{closeBracket}</span>}
+            {isCurrent && <span className="sheet-tempo-bar" aria-hidden="true" />}
         </button>
     );
 });
@@ -729,6 +738,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                         if (tok.kind !== 'note' && tok.kind !== 'chord') return null;
 
                         const isCurrent = idx === cursor;
+                        const baseStepMs = Math.max(85, Math.round((60 / autoPlayBpm / 2) * 1000));
                         return (
                             <PlayableTokenButton
                                 key={tok.id}
@@ -739,6 +749,9 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                                 keys={tok.keys}
                                 notes={tok.notes}
                                 status={tok.status}
+                                rhythm={tok.rhythm}
+                                durationBeats={tok.durationBeats}
+                                stepMs={baseStepMs}
                                 isCurrent={isCurrent}
                                 matchedMask={isCurrent ? currentMatchedMask : 0}
                                 onJumpTo={onJumpTo}
@@ -778,9 +791,10 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
             <div className="sheet-legend">
                 <span><i className="legend-dot dot-current" /> Atual</span>
                 <span><i className="legend-dot dot-hit" /> Acerto</span>
-                <span><i className="legend-dot dot-miss" /> Erro (continua)</span>
+                <span><i className="legend-dot dot-miss" /> Erro</span>
                 <span><i className="legend-dot dot-shift" /> Shift</span>
-                <span className="sheet-legend-tip">Auto-scroll mantém 4+ linhas visíveis · Arraste para mover</span>
+                <span><i className="legend-dot dot-fast" /> Rápida ( )</span>
+                <span><i className="legend-dot dot-hold" /> Segurar - / ...</span>
             </div>
 
             <div
