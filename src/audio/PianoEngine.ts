@@ -587,15 +587,74 @@ class PianoAudioEngine {
     }
 
     private async fetchSoundfontBuffer(url: string, displayName: string) {
+        // 1. Check permanent browser Cache API first (instant load after 1st download!)
+        try {
+            if (typeof caches !== 'undefined') {
+                const cache = await caches.open('vp-sf2-cache-v1');
+                const cached = await cache.match(url);
+                if (cached && cached.ok) {
+                    this.emitLoading({ status: 'loading', label: `${displayName} (cache local)` });
+                    return await cached.arrayBuffer();
+                }
+            }
+        } catch {
+            // Cache API unavailable (e.g. private mode), proceed with network fetch
+        }
+
         const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+        const timeoutId = window.setTimeout(() => controller.abort(), 90000);
 
         try {
             const response = await fetch(url, { signal: controller.signal });
             if (!response.ok) {
                 throw new Error(`Could not download ${displayName}: ${response.status} ${response.statusText}`);
             }
-            return await this.withTimeout(response.arrayBuffer(), 30000, `${displayName} download`);
+
+            const totalBytes = Number(response.headers.get('content-length') || 0);
+            let arrayBuffer: ArrayBuffer;
+
+            if (response.body && totalBytes > 0) {
+                const reader = response.body.getReader();
+                const chunks: Uint8Array[] = [];
+                let received = 0;
+                let lastPct = -1;
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (value) {
+                        chunks.push(value);
+                        received += value.byteLength;
+                        const pct = Math.min(99, Math.round((received / totalBytes) * 100));
+                        if (pct !== lastPct && (pct % 5 === 0 || pct >= 95)) {
+                            lastPct = pct;
+                            const mbDone = (received / 1048576).toFixed(1);
+                            const mbTot = (totalBytes / 1048576).toFixed(1);
+                            this.emitLoading({ status: 'loading', label: `${displayName} (${mbDone}/${mbTot} MB)` });
+                        }
+                    }
+                }
+                const merged = new Uint8Array(received);
+                let offset = 0;
+                for (const c of chunks) {
+                    merged.set(c, offset);
+                    offset += c.byteLength;
+                }
+                arrayBuffer = merged.buffer;
+            } else {
+                arrayBuffer = await this.withTimeout(response.arrayBuffer(), 90000, `${displayName} download`);
+            }
+
+            // Save to browser Cache API for instant loading on future visits
+            try {
+                if (typeof caches !== 'undefined') {
+                    const cache = await caches.open('vp-sf2-cache-v1');
+                    await cache.put(url, new Response(arrayBuffer.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } }));
+                }
+            } catch {
+                // ignore cache quota errors
+            }
+
+            return arrayBuffer;
         } finally {
             window.clearTimeout(timeoutId);
         }

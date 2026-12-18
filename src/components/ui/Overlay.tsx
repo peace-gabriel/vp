@@ -36,6 +36,7 @@ const FX_MODE_OPTIONS: Array<{ id: VjMode; name: string }> = [
 ];
 
 const CATEGORY_ORDER: SoundfontCategory[] = [
+    'Studio SF2 (Multi-Velocity)',
     'Acoustic',
     'Felt & Intimate',
     'Electric & Keys',

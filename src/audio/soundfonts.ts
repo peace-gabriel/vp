@@ -1,4 +1,4 @@
-export type SoundfontCategory = 'Acoustic' | 'Felt & Intimate' | 'Local CC0' | 'Electric & Keys' | 'Synth & Pads';
+export type SoundfontCategory = 'Studio SF2 (Multi-Velocity)' | 'Acoustic' | 'Felt & Intimate' | 'Local CC0' | 'Electric & Keys' | 'Synth & Pads';
 
 export type PianoSoundfont = {
     id: string;
@@ -105,6 +105,42 @@ const buildMidiJsPianoUrls = () => {
 export const MIDI_JS_PIANO_URLS = buildMidiJsPianoUrls();
 
 export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
+    {
+        id: 'abbey-steinway-d',
+        name: 'Abbey Road Steinway Model D (SF2 · 38 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/Abbey-Steinway-D-v1.9.sf2',
+        spessaProgram: 0,
+        eq: { low: 1.5, mid: 0, high: 0 },
+        filterFrequency: 16000
+    },
+    {
+        id: 'nice-steinway-hd',
+        name: 'Nice Steinway Concert Grand (SF2 · 71 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/Nice-Steinway-Lite-v3.0.sf2',
+        spessaProgram: 0,
+        eq: { low: 1.2, mid: 0, high: 0.5 },
+        filterFrequency: 16500
+    },
+    {
+        id: 'rhodes-eps-plus',
+        name: 'Fender Rhodes Electric Piano (SF2 · 50 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/Rhodes%20EPs%20Plus-v2.3.sf2',
+        spessaProgram: 0,
+        eq: { low: 1.5, mid: 1, high: -1 },
+        filterFrequency: 11000
+    },
+    {
+        id: 'generaluser-gs-grand',
+        name: 'GeneralUser GS Concert Grand (SF2 · 30 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/GeneralUser_GS_v1_471.sf2',
+        spessaProgram: 0,
+        eq: { low: 1, mid: 0, high: -0.5 },
+        filterFrequency: 13500
+    },
     {
         id: 'freepats-upright-kw',
         name: 'FreePats Upright KW (Local)',
