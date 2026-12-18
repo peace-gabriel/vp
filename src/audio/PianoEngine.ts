@@ -172,19 +172,18 @@ type BrowserAudioWindow = Window & typeof globalThis & {
 
 class PianoAudioEngine {
     private sampler: Tone.Sampler | null = null;
-    private reverb: Tone.Reverb | null = null;
     private eq: Tone.EQ3 | null = null;
+    private warmBodyFilter: Tone.Filter | null = null;
     private compressor: Tone.Compressor | null = null;
     private filter: Tone.Filter | null = null;
-    private distortion: Tone.Distortion | null = null;
-    private chorus: Tone.Chorus | null = null;
-    private delay: Tone.FeedbackDelay | null = null;
-    private widener: Tone.StereoWidener | null = null;
-    private multibandCompressor: Tone.MultibandCompressor | null = null;
-    private convolver: Tone.Convolver | null = null;
-    private convolverGain: Tone.Gain | null = null;
+    private dryGain: Tone.Gain | null = null;
+    private reverbHighpass: Tone.Filter | null = null;
+    private reverbLowpass: Tone.Filter | null = null;
+    private hallConvolver: Tone.Convolver | null = null;
+    private reverbReturnGain: Tone.Gain | null = null;
     private masterMakeupGain: Tone.Gain | null = null;
     private limiter: Tone.Limiter | null = null;
+    private effectsInitialized = false;
 
     // Realistic Piano Acoustic Layers
     private stereoSplit: Tone.Split | null = null;
@@ -359,44 +358,52 @@ class PianoAudioEngine {
     }
 
     /**
-     * Generates a warm, realistic wooden room/plate/hall impulse response
-     * with true stereo early reflections and progressive high-frequency air absorption.
+     * Generates a silky, zero-hiss wooden concert-hall impulse response with
+     * 2-pole progressive high-frequency air absorption, smooth pre-delay, and decorrelated stereo early reflections.
      */
     private createImpulseBuffer(profile: Exclude<ImpulseProfile, 'none'>): AudioBuffer {
         const context = Tone.getContext().rawContext as BaseAudioContext;
-        const seconds = profile === 'room' ? 0.55 : profile === 'plate' ? 1.1 : 1.75;
+        const seconds = profile === 'room' ? 1.55 : profile === 'plate' ? 2.2 : 2.85;
         const length = Math.max(1, Math.floor(context.sampleRate * seconds));
         const buffer = context.createBuffer(2, length, context.sampleRate);
-        const decayCurve = profile === 'room' ? 4.2 : profile === 'plate' ? 2.4 : 2.6;
-        const gain = profile === 'room' ? 0.2 : profile === 'plate' ? 0.16 : 0.13;
+        const decayCurve = profile === 'room' ? 3.4 : profile === 'plate' ? 2.5 : 2.3;
+        const preDelaySamples = Math.floor((profile === 'room' ? 0.014 : 0.028) * context.sampleRate);
+        const gain = profile === 'room' ? 0.32 : profile === 'plate' ? 0.28 : 0.26;
 
         const earlyTapMs = profile === 'room'
-            ? [7, 13, 19, 27, 38]
+            ? [11, 19, 29, 41, 56]
             : profile === 'plate'
-                ? [5, 11, 17, 29, 44]
-                : [12, 23, 37, 54, 78];
+                ? [9, 17, 27, 43, 62]
+                : [16, 29, 44, 65, 89];
 
         for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
             const data = buffer.getChannelData(channel);
-            const stereoSkew = channel === 0 ? 0.96 : 1.04;
-            let lpState = 0;
+            const stereoSkew = channel === 0 ? 0.94 : 1.06;
+            let lp1 = 0;
+            let lp2 = 0;
 
-            for (let i = 0; i < length; i += 1) {
-                const progress = i / length;
-                const env = Math.pow(1 - progress, decayCurve);
+            for (let i = preDelaySamples; i < length; i += 1) {
+                const progress = (i - preDelaySamples) / Math.max(1, length - preDelaySamples);
+                // Smooth attack fade-in over first 25ms so the reverb blooms organically without a click
+                const attackFade = Math.min(1, (i - preDelaySamples) / Math.max(1, context.sampleRate * 0.025));
+                const env = Math.pow(1 - progress, decayCurve) * attackFade;
                 const white = Math.random() * 2 - 1;
-                // Progressive low-pass damping (real wood rooms absorb highs faster than lows)
-                const damping = Math.max(0.08, 0.58 * (1 - progress * 0.82));
-                lpState += (white - lpState) * damping;
-                data[i] = lpState * env * gain;
+                // 2-pole progressive low-pass damping: removes harsh white-noise hiss while keeping warm wooden bloom!
+                const alpha = Math.max(0.035, 0.24 * (1 - progress * 0.85));
+                lp1 += (white - lp1) * alpha;
+                lp2 += (lp1 - lp2) * alpha;
+                data[i] = lp2 * env * gain;
             }
 
-            // Inject discrete stereo early reflections
+            // Soft, warm stereo early reflections (filtered by neighboring samples so zero metallic ping)
             earlyTapMs.forEach((ms, idx) => {
                 const sampleIdx = Math.floor((ms * stereoSkew * context.sampleRate) / 1000);
-                if (sampleIdx < length) {
+                if (sampleIdx + 2 < length) {
                     const sign = (idx + channel) % 2 === 0 ? 1 : -1;
-                    data[sampleIdx] += sign * (0.26 / (idx + 1.2)) * gain;
+                    const amp = sign * (0.14 / (idx + 1.4)) * gain;
+                    data[sampleIdx] += amp * 0.5;
+                    data[sampleIdx + 1] += amp;
+                    data[sampleIdx + 2] += amp * 0.5;
                 }
             });
         }
@@ -405,114 +412,92 @@ class PianoAudioEngine {
     }
 
     private setImpulseProfile(profile: ImpulseProfile) {
-        if (!this.convolver || profile === this.currentImpulseProfile) return;
-
-        if (profile === 'none') {
-            this.convolver.buffer = null;
-            this.currentImpulseProfile = profile;
-            return;
-        }
+        if (!this.hallConvolver || profile === this.currentImpulseProfile) return;
+        const resolved = profile === 'none' ? 'hall' : profile;
 
         try {
-            this.convolver.buffer = new Tone.ToneAudioBuffer(this.createImpulseBuffer(profile));
-            this.currentImpulseProfile = profile;
+            this.hallConvolver.buffer = new Tone.ToneAudioBuffer(this.createImpulseBuffer(resolved));
+            this.currentImpulseProfile = resolved;
         } catch (err) {
-            console.warn('Could not create convolution impulse response', err);
-            if (this.convolverGain) this.convolverGain.gain.value = 0;
+            console.warn('Could not create concert hall impulse response', err);
         }
     }
 
     private ensureToneEffects() {
-        if (this.reverb) return;
+        if (this.effectsInitialized) return;
+        this.effectsInitialized = true;
 
+        // Clean, transparent YouTube/studio mastering bus (NO white-noise Tone.Reverb, NO MultibandCompressor, NO Distortion!)
         this.analyser = new Tone.Analyser('fft', 256);
         this.limiter = new Tone.Limiter(-0.8).connect(this.analyser);
         this.analyser.toDestination();
 
-        // Clean +7.6 dB master makeup gain stage before the soft limiter so headphones get full studio loudness without clipping
-        this.masterMakeupGain = new Tone.Gain(2.4).connect(this.limiter);
+        // Clean +6.8 dB master makeup gain stage before soft limiter for full headphone presence with zero clipping
+        this.masterMakeupGain = new Tone.Gain(2.2).connect(this.limiter);
 
-        // Player-perspective Stereo Field (Bass slightly Left, Treble slightly Right)
-        this.stereoMerge = new Tone.Merge().connect(this.masterMakeupGain);
-        this.leftHighShelf = new Tone.Filter({ type: 'highshelf', frequency: 1400, gain: -2 });
-        this.leftLowShelf = new Tone.Filter({ type: 'lowshelf', frequency: 320, gain: 2.2 }).connect(this.leftHighShelf);
+        // Single gentle bus-glue compressor (keeps piano attack crisp & dynamic!)
+        this.compressor = new Tone.Compressor({
+            threshold: -14,
+            ratio: 1.8,
+            attack: 0.012,
+            release: 0.26
+        }).connect(this.masterMakeupGain);
+
+        // Player-perspective Stereo Field (subtle Bass Left, Treble Right)
+        this.stereoMerge = new Tone.Merge().connect(this.compressor);
+        this.leftHighShelf = new Tone.Filter({ type: 'highshelf', frequency: 1600, gain: -1.5 });
+        this.leftLowShelf = new Tone.Filter({ type: 'lowshelf', frequency: 300, gain: 1.6 }).connect(this.leftHighShelf);
         this.leftHighShelf.connect(this.stereoMerge, 0, 0);
 
-        this.rightHighShelf = new Tone.Filter({ type: 'highshelf', frequency: 1200, gain: 2.4 });
-        this.rightLowShelf = new Tone.Filter({ type: 'lowshelf', frequency: 320, gain: -2 }).connect(this.rightHighShelf);
+        this.rightHighShelf = new Tone.Filter({ type: 'highshelf', frequency: 1400, gain: 1.6 });
+        this.rightLowShelf = new Tone.Filter({ type: 'lowshelf', frequency: 300, gain: -1.5 }).connect(this.rightHighShelf);
         this.rightHighShelf.connect(this.stereoMerge, 0, 1);
 
         this.stereoSplit = new Tone.Split();
         this.stereoSplit.connect(this.leftLowShelf, 0, 0);
         this.stereoSplit.connect(this.rightLowShelf, 1, 0);
 
-        this.reverb = new Tone.Reverb({
-            decay: 2.9,
-            preDelay: 0.06,
-            wet: this.currentReverbWet
-        }).connect(this.stereoSplit);
+        // --- Parallel Path 1: Direct Dry Signal (crystal clear, zero phase smear) ---
+        this.dryGain = new Tone.Gain(1.0).connect(this.stereoSplit);
 
-        this.delay = new Tone.FeedbackDelay({
-            delayTime: '8n',
-            feedback: 0.08,
-            wet: 0
-        }).connect(this.reverb);
+        // --- Parallel Path 2: Silky Band-Limited Concert Hall Reverb (140 Hz - 3.0 kHz = ZERO HISS!) ---
+        this.reverbReturnGain = new Tone.Gain(this.currentReverbWet * 0.95).connect(this.stereoSplit);
+        this.hallConvolver = new Tone.Convolver(this.createImpulseBuffer('hall')).connect(this.reverbReturnGain);
+        this.hallConvolver.normalize = true;
+        this.currentImpulseProfile = 'hall';
+        this.reverbLowpass = new Tone.Filter({ type: 'lowpass', frequency: 3000, rolloff: -24 }).connect(this.hallConvolver);
+        this.reverbHighpass = new Tone.Filter({ type: 'highpass', frequency: 140, rolloff: -12 }).connect(this.reverbLowpass);
 
-        this.convolverGain = new Tone.Gain(0).connect(this.stereoSplit);
-        this.convolver = new Tone.Convolver(this.createImpulseBuffer('room')).connect(this.convolverGain);
-        this.convolver.normalize = true;
-        this.delay.connect(this.convolver);
-
-        this.widener = new Tone.StereoWidener(0.5).connect(this.delay);
-
-        this.chorus = new Tone.Chorus({
-            frequency: 0.35,
-            delayTime: 2.8,
-            depth: 0,
-            wet: 0
-        }).connect(this.widener);
-        this.chorus.start();
-
-        this.distortion = new Tone.Distortion({
-            distortion: 0,
-            wet: 0
-        }).connect(this.chorus);
-
+        // --- Input Tone Shaping: Velocity-Sensitive Lowpass -> Warm Wooden Body (+1.8 dB @ 240Hz) -> 3-Band Musical EQ ---
         this.eq = new Tone.EQ3({
             low: 0,
-            mid: 1,
-            high: 2
-        }).connect(this.distortion);
+            mid: 0,
+            high: 0
+        });
+        this.eq.connect(this.dryGain);
+        this.eq.connect(this.reverbHighpass);
 
-        this.compressor = new Tone.Compressor({
-            threshold: -18,
-            ratio: 2.0,
-            attack: 0.008,
-            release: 0.25
+        this.warmBodyFilter = new Tone.Filter({
+            type: 'peaking',
+            frequency: 240,
+            Q: 0.8,
+            gain: 1.8
         }).connect(this.eq);
-
-        this.multibandCompressor = new Tone.MultibandCompressor({
-            lowFrequency: 180,
-            highFrequency: 2600,
-            low: { threshold: -18, ratio: 1.35, attack: 0.012, release: 0.22 },
-            mid: { threshold: -20, ratio: 1.3, attack: 0.008, release: 0.2 },
-            high: { threshold: -18, ratio: 1.25, attack: 0.006, release: 0.16 }
-        }).connect(this.compressor);
 
         this.filter = new Tone.Filter({
             type: 'lowpass',
-            frequency: 16000,
+            frequency: 14500,
             rolloff: -12
-        }).connect(this.multibandCompressor);
+        }).connect(this.warmBodyFilter);
 
-        // --- Sympathetic String Resonance Layer ---
-        this.resonanceGain = new Tone.Gain(0.06).connect(this.reverb);
-        this.resonanceFilter = new Tone.Filter({ type: 'lowpass', frequency: 2100 }).connect(this.resonanceGain);
+        // --- Subtle Sympathetic String Resonance Layer (warm lowpassed sine into hall reverb) ---
+        this.resonanceGain = new Tone.Gain(0.05).connect(this.reverbHighpass);
+        this.resonanceFilter = new Tone.Filter({ type: 'lowpass', frequency: 1400 }).connect(this.resonanceGain);
         this.resonanceSynth = new Tone.PolySynth(Tone.Synth, {
             oscillator: { type: 'sine' },
-            envelope: { attack: 0.18, decay: 1.6, sustain: 0.12, release: 2.8 }
+            envelope: { attack: 0.22, decay: 1.8, sustain: 0.1, release: 3.0 }
         }).connect(this.resonanceFilter);
-        this.resonanceSynth.maxPolyphony = 12;
+        this.resonanceSynth.maxPolyphony = 10;
 
         this.applyAcousticLayers();
     }
@@ -558,56 +543,28 @@ class PianoAudioEngine {
         }
 
         if (this.compressor) {
-            this.compressor.threshold.value = this.studioMode ? -18 : -16;
-            this.compressor.ratio.value = this.studioMode ? 2.0 : 2.6;
-            this.compressor.attack.value = this.studioMode ? 0.008 : 0.005;
-            this.compressor.release.value = this.studioMode ? 0.28 : 0.22;
+            this.compressor.threshold.value = this.studioMode ? -14 : -12;
+            this.compressor.ratio.value = this.studioMode ? 1.8 : 2.2;
+            this.compressor.attack.value = 0.012;
+            this.compressor.release.value = 0.26;
         }
 
-        if (this.multibandCompressor) {
-            const amount = Math.min(1, Math.max(0, filterPreset.multibandAmount ?? (this.studioMode ? 0.12 : 0)));
-            this.multibandCompressor.low.threshold.value = -18 - amount * 6;
-            this.multibandCompressor.mid.threshold.value = -20 - amount * 5;
-            this.multibandCompressor.high.threshold.value = -18 - amount * 5;
-            this.multibandCompressor.low.ratio.value = 1.2 + amount * 1.4;
-            this.multibandCompressor.mid.ratio.value = 1.15 + amount * 1.2;
-            this.multibandCompressor.high.ratio.value = 1.15 + amount * 1.1;
-            this.multibandCompressor.low.release.value = 0.22 + amount * 0.1;
-            this.multibandCompressor.mid.release.value = 0.16 + amount * 0.08;
-            this.multibandCompressor.high.release.value = 0.12 + amount * 0.06;
+        if (this.warmBodyFilter) {
+            this.warmBodyFilter.gain.value = this.studioMode ? 1.8 : 0.8;
         }
 
-        if (this.distortion) {
-            this.distortion.distortion = filterPreset.distortionAmount;
-            this.distortion.wet.value = filterPreset.distortionWet;
-        }
-
-        if (this.chorus) {
-            this.chorus.depth = filterPreset.chorusDepth;
-            this.chorus.wet.value = filterPreset.chorusWet;
-        }
-
-        if (this.widener) {
-            const width = filterPreset.width ?? 0.5;
-            this.widener.width.value = Math.min(0.9, Math.max(0.2, this.studioMode ? width : Math.min(width, 0.6)));
-        }
-
-        if (this.delay) {
-            this.delay.feedback.value = filterPreset.delayFeedback;
-            this.delay.wet.value = filterPreset.delayWet;
-        }
-
-        const impulse = filterPreset.impulse ?? 'none';
+        const impulse = filterPreset.impulse && filterPreset.impulse !== 'none' ? filterPreset.impulse : 'hall';
         this.setImpulseProfile(impulse);
 
-        if (this.convolverGain) {
-            const wet = impulse === 'none' ? 0 : (filterPreset.convolverWet ?? 0);
-            this.convolverGain.gain.value = Math.min(0.22, Math.max(0, wet * (this.studioMode ? 1.15 : 0.78)));
+        if (this.reverbReturnGain) {
+            const wet = Math.min(1.0, Math.max(0, this.currentReverbWet + filterPreset.reverbBoost));
+            // Smooth musical send level (fills headphones richly with zero white-noise hiss!)
+            this.reverbReturnGain.gain.value = wet * 1.05;
         }
 
-        if (this.reverb) {
-            const wet = this.currentReverbWet + filterPreset.reverbBoost + (this.studioMode ? 0.12 : 0);
-            this.reverb.wet.value = Math.min(0.88, Math.max(0, wet));
+        if (this.reverbLowpass) {
+            // Keep reverb tail silky and warm (1.8 kHz - 3.4 kHz depending on toneBrightness)
+            this.reverbLowpass.frequency.value = 1800 + this.acoustics.toneBrightness * 1600;
         }
 
         this.currentVelocityCurve = filterPreset.velocityCurve ?? (this.studioMode ? 0.88 : 1);
