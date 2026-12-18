@@ -1,8 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { detectChord } from '../../music/chordDetector';
 import type { MidiDeviceInfo } from '../../audio/MidiManager';
 import type { TrainerMode } from '../../hooks/useTrainer';
-import { Cable, Disc3, Flame, Music2 } from 'lucide-react';
+import { Activity, Cable, Disc3, Flame, Music2 } from 'lucide-react';
 
 interface MusicalHudProps {
     activeNotes: Set<string>;
@@ -38,6 +38,40 @@ const MusicalHud: React.FC<MusicalHudProps> = ({
     zenMode
 }) => {
     const chord = useMemo(() => detectChord(activeNotes), [activeNotes]);
+    const [liveBpm, setLiveBpm] = useState<number | null>(null);
+    const prevCountRef = useRef(0);
+    const lastAttackMsRef = useRef(0);
+    const intervalsRef = useRef<number[]>([]);
+
+    useEffect(() => {
+        const count = activeNotes.size;
+        const prev = prevCountRef.current;
+        prevCountRef.current = count;
+
+        if (count > prev) {
+            const now = performance.now();
+            const dt = now - lastAttackMsRef.current;
+            // Ignore simultaneous chord hits (< 85ms) and long pauses (> 2.2s reset)
+            if (lastAttackMsRef.current > 0 && dt >= 85 && dt <= 2200) {
+                const list = intervalsRef.current;
+                list.push(dt);
+                if (list.length > 10) list.shift();
+                if (list.length >= 3) {
+                    const sorted = [...list].sort((a, b) => a - b);
+                    const medianMs = sorted[Math.floor(sorted.length / 2)];
+                    let bpm = 60000 / medianMs;
+                    while (bpm > 180) bpm /= 2;
+                    while (bpm < 56) bpm *= 2;
+                    setLiveBpm(Math.round(bpm));
+                }
+            } else if (dt > 2200) {
+                intervalsRef.current = [];
+            }
+            if (dt >= 85 || lastAttackMsRef.current === 0) {
+                lastAttackMsRef.current = now;
+            }
+        }
+    }, [activeNotes]);
 
     return (
         <div className={`musical-hud ${zenMode ? 'hud-zen' : ''}`} aria-live="polite">
@@ -54,6 +88,12 @@ const MusicalHud: React.FC<MusicalHudProps> = ({
             </div>
 
             <div className="hud-badges">
+                {liveBpm !== null && (
+                    <span className="hud-badge hud-badge-accent" title="BPM estimado em tempo real pelas notas tocadas">
+                        <Activity size={12} /> ~{liveBpm} BPM
+                    </span>
+                )}
+
                 {sustainActive && (
                     <span className="hud-badge hud-badge-sustain">SUSTAIN</span>
                 )}

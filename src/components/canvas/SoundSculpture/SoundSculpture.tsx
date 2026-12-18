@@ -6,8 +6,8 @@ import { noteNameToMidiNumber } from '../../../audio/MidiManager';
 import { SPECTRUM_PALETTES, type SpectrumPaletteId } from './SpikeSphere';
 
 const CORE_GRID = 6;
-const CORE_COUNT = CORE_GRID * CORE_GRID * CORE_GRID; // 216 central monolith cubes
-const ENV_COUNT = 520; // Full 360° surrounding 3D cube environment (rings, pillars, orbital debris)
+const CORE_COUNT = CORE_GRID * CORE_GRID * CORE_GRID; // 216 central mini cubes
+const ENV_COUNT = 860; // Full 360° surrounding 3D mini-cube cosmos (no giant stretched rectangles!)
 const DUST_COUNT = 700; // Volumetric cosmic light motes spanning the entire 3D chamber
 const MIN_MIDI = 36;
 const MAX_MIDI = 96;
@@ -90,10 +90,10 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
         return stops.map((hex) => new THREE.Color(hex));
     }, [spectrumPalette]);
 
-    // 1. Central Chaos Cube Monolith (216 cubes)
+    // 1. Central Chaos Cube Monolith (216 crisp mini cubes)
     const coreCubes = useMemo<CubeBody[]>(() => {
         const list: CubeBody[] = [];
-        const spacing = 1.75;
+        const spacing = 1.35;
         const half = ((CORE_GRID - 1) * spacing) / 2;
         let idx = 0;
 
@@ -118,7 +118,7 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
                         rx: idx * 0.17,
                         ry: idx * 0.23,
                         rz: idx * 0.11,
-                        baseScale: 0.92,
+                        baseScale: 0.62,
                         pitchNorm: idx / (CORE_COUNT - 1),
                         seed: seededRand(idx + 1),
                         layer: 'core',
@@ -134,7 +134,7 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
         return list;
     }, []);
 
-    // 2. Full 360° 3D Environment Cubes (orbiting rings + monumental architectural pillars + deep-space cube field)
+    // 2. Full 360° 3D Mini-Cube Environment (860 uniform crisp mini cubinhos — rings, vertical streams & orbital galaxy)
     const envCubes = useMemo<CubeBody[]>(() => {
         const list: CubeBody[] = [];
 
@@ -146,45 +146,45 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
             let tx = 0;
             let ty = 0;
             let tz = 0;
-            let baseScale = 1.0;
+            let baseScale = 0.55;
             let layer: CubeBody['layer'] = 'field';
             let orbitRadius = 25;
             let orbitAngle = s1 * Math.PI * 2;
             let orbitSpeed = 0.08;
 
-            if (i < 160) {
-                // Inner & mid 3D orbital monolith rings surrounding the player
+            if (i < 280) {
+                // Inner & mid 3D orbital mini-cube rings surrounding the player
                 layer = 'ring';
                 const ringTier = i % 3;
-                orbitRadius = ringTier === 0 ? 18 + s2 * 5 : ringTier === 1 ? 28 + s2 * 7 : 40 + s2 * 10;
-                orbitAngle = (i / 160) * Math.PI * 2 * 3 + s1 * 0.5;
+                orbitRadius = ringTier === 0 ? 16 + s2 * 6 : ringTier === 1 ? 26 + s2 * 8 : 38 + s2 * 10;
+                orbitAngle = (i / 280) * Math.PI * 2 * 3 + s1 * 0.5;
                 tx = Math.cos(orbitAngle) * orbitRadius;
                 tz = Math.sin(orbitAngle) * orbitRadius;
-                ty = (ringTier - 1) * 9 + (s3 - 0.5) * 8 + 2;
-                baseScale = 0.85 + s2 * 1.5;
+                ty = (ringTier - 1) * 9 + (s3 - 0.5) * 9 + 2;
+                baseScale = 0.36 + s2 * 0.44;
                 orbitSpeed = (ringTier % 2 === 0 ? 1 : -1) * (0.06 + s3 * 0.1);
-            } else if (i < 300) {
-                // Towering architectural brutalist cube pillars circling the horizon
+            } else if (i < 480) {
+                // Vertical floating mini-cube columns around the horizon (always uniform cubes, never stretched!)
                 layer = 'pillar';
-                const pillarIndex = (i - 160) % 14;
-                const stackIndex = Math.floor((i - 160) / 14); // 0..9 vertically
-                orbitAngle = (pillarIndex / 14) * Math.PI * 2;
-                orbitRadius = 46 + (pillarIndex % 2) * 14;
+                const pillarIndex = (i - 280) % 16;
+                const stackIndex = Math.floor((i - 280) / 16);
+                orbitAngle = (pillarIndex / 16) * Math.PI * 2 + (stackIndex % 2) * 0.03;
+                orbitRadius = 42 + (pillarIndex % 2) * 14;
                 tx = Math.cos(orbitAngle) * orbitRadius;
                 tz = Math.sin(orbitAngle) * orbitRadius;
-                ty = -16 + stackIndex * 4.4;
-                baseScale = 2.0 + (1 - stackIndex / 10) * 1.4;
-                orbitSpeed = 0.02;
+                ty = -15 + stackIndex * 3.4;
+                baseScale = 0.48 + s2 * 0.38;
+                orbitSpeed = 0.025;
             } else {
-                // Full 360° zero-gravity cosmic cube field (above, below, far horizon)
+                // Full 360° zero-gravity cosmic mini-cube field (above, below, far horizon)
                 layer = 'field';
                 const theta = s1 * Math.PI * 2;
                 const phi = Math.acos(2 * s2 - 1);
-                orbitRadius = 22 + s3 * 68;
+                orbitRadius = 20 + s3 * 68;
                 tx = orbitRadius * Math.sin(phi) * Math.cos(theta);
                 ty = orbitRadius * Math.cos(phi) * 0.65 + 4;
                 tz = orbitRadius * Math.sin(phi) * Math.sin(theta);
-                baseScale = 0.65 + seededRand(i * 7 + 5) * 2.1;
+                baseScale = 0.32 + seededRand(i * 7 + 5) * 0.52;
                 orbitSpeed = (s1 > 0.5 ? 1 : -1) * (0.03 + s2 * 0.08);
                 orbitAngle = Math.atan2(tz, tx);
             }
@@ -464,14 +464,11 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
                 c.ry += (0.25 + effTreble * 1.8) * delta;
             }
 
-            const pulseScale = c.baseScale * (0.9 + resonanceMatch * (noteCount > 0 ? 0.5 : 0.1) + effBass * 0.25);
+            const pulseScale = c.baseScale * (0.88 + resonanceMatch * (noteCount > 0 ? 0.38 : 0.08) + effBass * 0.16);
             dummy.position.set(c.px, c.py, c.pz);
             dummy.rotation.set(c.rx, c.ry, c.rz);
-            if (c.layer === 'pillar') {
-                dummy.scale.set(pulseScale, pulseScale * (1.35 + effBass * 0.8), pulseScale);
-            } else {
-                dummy.scale.set(pulseScale, pulseScale, pulseScale);
-            }
+            // Strictly uniform mini cubes (never stretched into tall rectangles!)
+            dummy.scale.set(pulseScale, pulseScale, pulseScale);
             dummy.updateMatrix();
             envMesh.setMatrixAt(i, dummy.matrix);
 

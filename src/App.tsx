@@ -13,12 +13,8 @@ import ShootingStars from './components/canvas/SoundSculpture/ShootingStars';
 import HarmonicHelix from './components/canvas/SoundSculpture/HarmonicHelix';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { EffectComposer, Bloom, ChromaticAberration } from '@react-three/postprocessing';
-import { BlendFunction } from 'postprocessing';
+import { EffectComposer, Bloom } from '@react-three/postprocessing';
 import { AnimatePresence } from 'motion/react';
-import * as THREE from 'three';
-
-const CHROMATIC_OFFSET = new THREE.Vector2(0.0018, 0.0018);
 import { getNoteFromKey } from './utils/keyMap';
 import { audioEngine, type LoadingState, type MetronomeConfig } from './audio/PianoEngine';
 import { midiManager, type MidiDeviceInfo } from './audio/MidiManager';
@@ -646,10 +642,6 @@ function App() {
           />
           <EffectComposer enableNormalPass={false} multisampling={0}>
             <Bloom luminanceThreshold={0.25} mipmapBlur intensity={bloomIntensity} />
-            <ChromaticAberration
-              blendFunction={BlendFunction.NORMAL}
-              offset={CHROMATIC_OFFSET}
-            />
           </EffectComposer>
         </Canvas>
       )}
