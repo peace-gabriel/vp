@@ -916,16 +916,29 @@ class PianoAudioEngine {
             if (!AudioContextConstructor) {
                 throw new Error('Web Audio API is not supported in this browser.');
             }
-            const toneRawContext = Tone.getContext().rawContext;
-            this.spessaContext = toneRawContext instanceof AudioContextConstructor
-                ? toneRawContext
+            // Tone.js uses standardized-audio-context: unwrap _nativeContext so SpessaSynth shares the EXACT same AudioContext!
+            const rawCtx = Tone.getContext().rawContext as AudioContext & { _nativeContext?: AudioContext };
+            const nativeToneCtx = rawCtx?._nativeContext ?? rawCtx;
+            this.spessaContext = nativeToneCtx instanceof AudioContextConstructor
+                ? nativeToneCtx
                 : new AudioContextConstructor();
             this.spessaMasterGain = this.spessaContext.createGain();
             this.spessaMasterGain.gain.value = Math.pow(10, this.currentVolume / 20);
         }
 
-        if (!this.spessaConnectedToEffects && this.spessaMasterGain && this.filter) {
-            Tone.connect(this.spessaMasterGain, this.filter);
+        if (!this.spessaConnectedToEffects && this.spessaMasterGain) {
+            let connectedToTone = false;
+            if (this.filter) {
+                try {
+                    Tone.connect(this.spessaMasterGain, this.filter);
+                    connectedToTone = true;
+                } catch (err) {
+                    console.warn('SpessaSynth -> Tone.Filter cross-context fallback to direct destination:', err);
+                }
+            }
+            if (!connectedToTone) {
+                this.spessaMasterGain.connect(this.spessaContext.destination);
+            }
             this.spessaConnectedToEffects = true;
         }
 
@@ -944,7 +957,11 @@ class PianoAudioEngine {
                 'SpessaSynth worklet load'
             );
             this.spessaSynth = new WorkletSynthesizer(this.spessaContext);
-            this.spessaSynth.disconnect();
+            try {
+                this.spessaSynth.disconnect();
+            } catch {
+                // ignore if not connected yet
+            }
             this.spessaSynth.connect(this.spessaMasterGain!);
         }
     }
