@@ -427,6 +427,14 @@ class PianoAudioEngine {
         if (this.effectsInitialized) return;
         this.effectsInitialized = true;
 
+        // Share ONE native browser AudioContext between Tone.js and SpessaSynth so SF2 instruments
+        // route 100% through the exact same Filter, EQ, Acoustic Presets, Hall Reverb, Limiter & Analyser!
+        const AudioContextConstructor = window.AudioContext || (window as BrowserAudioWindow).webkitAudioContext;
+        if (!this.spessaContext && AudioContextConstructor) {
+            this.spessaContext = new AudioContextConstructor({ latencyHint: 'interactive' });
+            Tone.setContext(this.spessaContext);
+        }
+
         // Clean, transparent YouTube/studio mastering bus (NO white-noise Tone.Reverb, NO MultibandCompressor, NO Distortion!)
         this.analyser = new Tone.Analyser('fft', 256);
         this.limiter = new Tone.Limiter(-0.8).connect(this.analyser);
@@ -916,39 +924,19 @@ class PianoAudioEngine {
             if (!AudioContextConstructor) {
                 throw new Error('Web Audio API is not supported in this browser.');
             }
-            // Tone.js uses standardized-audio-context: unwrap _nativeContext so SpessaSynth shares the EXACT same AudioContext!
-            const rawCtx = Tone.getContext().rawContext as AudioContext & { _nativeContext?: AudioContext };
-            const nativeToneCtx = rawCtx?._nativeContext ?? rawCtx;
-            this.spessaContext = nativeToneCtx instanceof AudioContextConstructor
-                ? nativeToneCtx
-                : new AudioContextConstructor();
+            this.spessaContext = new AudioContextConstructor({ latencyHint: 'interactive' });
+            Tone.setContext(this.spessaContext);
+        }
+
+        if (!this.spessaMasterGain) {
             this.spessaMasterGain = this.spessaContext.createGain();
             this.spessaMasterGain.gain.value = Math.pow(10, this.currentVolume / 20);
         }
 
         if (!this.spessaConnectedToEffects && this.spessaMasterGain) {
-            let connectedToTone = false;
             if (this.filter) {
-                try {
-                    // Unwrap Tone.Filter's underlying native WebAudio node so native GainNode connects into the full DSP chain!
-                    const filterInput = (this.filter as unknown as { input?: { _nativeAudioNode?: AudioNode; _gainNode?: { _nativeAudioNode?: AudioNode } } }).input;
-                    const nativeTarget =
-                        filterInput?._nativeAudioNode ??
-                        filterInput?._gainNode?._nativeAudioNode ??
-                        (filterInput as unknown as AudioNode | undefined);
-
-                    if (nativeTarget && typeof this.spessaMasterGain.connect === 'function') {
-                        this.spessaMasterGain.connect(nativeTarget);
-                        connectedToTone = true;
-                    } else {
-                        Tone.connect(this.spessaMasterGain, this.filter);
-                        connectedToTone = true;
-                    }
-                } catch (err) {
-                    console.warn('SpessaSynth -> Tone.Filter direct native connect failed, falling back:', err);
-                }
-            }
-            if (!connectedToTone) {
+                Tone.connect(this.spessaMasterGain, this.filter);
+            } else {
                 this.spessaMasterGain.connect(this.spessaContext.destination);
             }
             this.spessaConnectedToEffects = true;
@@ -968,13 +956,11 @@ class PianoAudioEngine {
                 15000,
                 'SpessaSynth worklet load'
             );
-            this.spessaSynth = new WorkletSynthesizer(this.spessaContext);
-            try {
-                this.spessaSynth.disconnect();
-            } catch {
-                // ignore if not connected yet
-            }
-            this.spessaSynth.connect(this.spessaMasterGain!);
+            this.spessaSynth = new WorkletSynthesizer(this.spessaContext, {
+                initializeChorusProcessor: false,
+                initializeReverbProcessor: false
+            });
+            this.spessaSynth.connect(this.spessaMasterGain);
         }
     }
 
