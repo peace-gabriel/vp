@@ -553,17 +553,19 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                             {isAutoPlaying ? 'Pausar' : 'Auto'}
                         </button>
                         <input
-                            type="number"
-                            min={30}
-                            max={300}
-                            step={5}
+                            type="range"
+                            min={35}
+                            max={240}
+                            step={1}
                             value={autoPlayBpm}
                             onChange={(e) => onAutoPlayBpmChange(Number(e.target.value))}
-                            className="bpm-input"
-                            aria-label="BPM do Auto-Play"
-                            title="Velocidade (BPM)"
+                            style={{ width: '82px', accentColor: '#38bdf8', cursor: 'pointer' }}
+                            aria-label="Velocidade do Auto-Play em BPM"
+                            title={`Velocidade: ${autoPlayBpm} BPM (arraste para ajustar)`}
                         />
-                        <span className="sheet-bpm-unit">BPM</span>
+                        <span className="sheet-bpm-unit" style={{ minWidth: '52px', textAlign: 'right' }}>
+                            {autoPlayBpm} BPM
+                        </span>
                     </div>
 
                     <div className="pill-cluster">

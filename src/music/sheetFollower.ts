@@ -73,9 +73,9 @@ export function extractSheetMeta(sheet: string): { bpm?: number; transpose?: num
     const meta: { bpm?: number; transpose?: number } = {};
     const lines = sheet.split(/\r?\n/).slice(0, 12);
     for (const line of lines) {
-        const bpmMatch = line.match(/\b(?:bpm|tempo)\s*[:=]?\s*(\d{2,3})\b/i);
+        const bpmMatch = line.match(/\b(?:bpm|tempo)\s*[:=]?\s*(\d{2,3})\b|\b(\d{2,3})\s*bpm\b/i);
         if (bpmMatch) {
-            const val = Number(bpmMatch[1]);
+            const val = Number(bpmMatch[1] || bpmMatch[2]);
             if (val >= 30 && val <= 300) meta.bpm = val;
         }
         const trMatch = line.match(/trans?pose(?:\s+by)?\s*[:=]?\s*([+-]?\d{1,2})\b/i);
