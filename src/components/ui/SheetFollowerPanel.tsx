@@ -230,6 +230,22 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     });
     const [draftText, setDraftText] = useState(rawSheet);
     const [draftTitle, setDraftTitle] = useState(title);
+    const [bpmDraft, setBpmDraft] = useState<string>(String(autoPlayBpm));
+
+    useEffect(() => {
+        setBpmDraft(String(autoPlayBpm));
+    }, [autoPlayBpm]);
+
+    const commitBpmDraft = () => {
+        const parsed = Number(bpmDraft.replace(/[^\d]/g, ''));
+        if (Number.isFinite(parsed) && parsed > 0) {
+            const clamped = Math.max(30, Math.min(300, Math.round(parsed)));
+            onAutoPlayBpmChange(clamped);
+            setBpmDraft(String(clamped));
+        } else {
+            setBpmDraft(String(autoPlayBpm));
+        }
+    };
 
     const panelRef = useRef<HTMLElement | null>(null);
     const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -575,13 +591,28 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                             step={1}
                             value={autoPlayBpm}
                             onChange={(e) => onAutoPlayBpmChange(Number(e.target.value))}
-                            style={{ width: '82px', accentColor: '#38bdf8', cursor: 'pointer' }}
+                            style={{ width: '74px', accentColor: '#38bdf8', cursor: 'pointer' }}
                             aria-label="Velocidade do Auto-Play em BPM"
                             title={`Velocidade: ${autoPlayBpm} BPM (arraste para ajustar)`}
                         />
-                        <span className="sheet-bpm-unit" style={{ minWidth: '52px', textAlign: 'right' }}>
-                            {autoPlayBpm} BPM
-                        </span>
+                        <input
+                            type="text"
+                            inputMode="numeric"
+                            value={bpmDraft}
+                            onChange={(e) => setBpmDraft(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
+                            onBlur={commitBpmDraft}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    commitBpmDraft();
+                                    (e.target as HTMLInputElement).blur();
+                                }
+                            }}
+                            className="bpm-input"
+                            style={{ width: '40px', textAlign: 'center' }}
+                            aria-label="Digitar BPM exato"
+                            title="Digite o BPM exato e aperte Enter"
+                        />
+                        <span className="sheet-bpm-unit">BPM</span>
                     </div>
 
                     <div className="pill-cluster">
