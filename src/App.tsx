@@ -599,14 +599,14 @@ function App() {
 
       {started && sculptureMode && (
         <Canvas
-          camera={{ position: [0, 15, 30], fov: 45 }}
+          camera={{ position: [0, 14, 34], fov: 54, near: 0.5, far: 320 }}
           dpr={[1, 1.25]}
           gl={{ antialias: false, powerPreference: 'high-performance' }}
         >
-          <color attach="background" args={['#010103']} />
-          {sculptureType === 'cubes' && <fog attach="fog" args={['#010103', 10, 60]} />}
-          <ambientLight intensity={0.3} />
-          <directionalLight position={[10, 20, 10]} intensity={1.5} castShadow />
+          <color attach="background" args={['#020308']} />
+          {sculptureType === 'cubes' && <fog attach="fog" args={['#020308', 48, 175]} />}
+          <ambientLight intensity={0.35} />
+          <directionalLight position={[14, 28, 18]} intensity={1.4} />
 
           {sculptureType === 'cubes' && (
             <SoundSculpture
@@ -639,10 +639,10 @@ function App() {
 
           <OrbitControls
             makeDefault
-            minPolarAngle={0}
-            maxPolarAngle={Math.PI / 2 + 0.1}
-            minDistance={10}
-            maxDistance={80}
+            minPolarAngle={0.05}
+            maxPolarAngle={sculptureType === 'cubes' ? Math.PI - 0.12 : Math.PI / 2 + 0.1}
+            minDistance={6}
+            maxDistance={sculptureType === 'cubes' ? 115 : 80}
           />
           <EffectComposer enableNormalPass={false} multisampling={0}>
             <Bloom luminanceThreshold={0.25} mipmapBlur intensity={bloomIntensity} />

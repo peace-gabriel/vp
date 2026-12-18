@@ -37,33 +37,35 @@ export function useAudioAnalyser() {
         const freqData = audioEngine.analyser.getValue() as Float32Array;
         const len = freqData.length;
 
+        const normDb = (db: number) => {
+            if (!Number.isFinite(db) || db <= -92) return 0;
+            const raw = Math.min(1, Math.max(0, (db + 92) / 72));
+            return Math.min(1.8, raw * raw * 1.6);
+        };
+
         let bass = 0;
-        for (let i = 0; i <= 2 && i < len; i++) {
-            const raw = freqData[i] > -100 ? (freqData[i] + 100) * 0.01 : 0;
-            const v = raw * raw * raw * 2;
+        for (let i = 0; i <= 3 && i < len; i++) {
+            const v = normDb(freqData[i]);
             if (v > bass) bass = v;
         }
 
         let mid = 0;
-        for (let i = 3; i <= 12 && i < len; i++) {
-            const raw = freqData[i] > -100 ? (freqData[i] + 100) * 0.01 : 0;
-            const v = raw * raw * raw * 2;
+        for (let i = 4; i <= 16 && i < len; i++) {
+            const v = normDb(freqData[i]);
             if (v > mid) mid = v;
         }
 
         let treble = 0;
-        const trebleEnd = Math.min(60, len - 1);
-        for (let i = 13; i <= trebleEnd; i++) {
-            const raw = freqData[i] > -100 ? (freqData[i] + 100) * 0.01 : 0;
-            const v = raw * raw * raw * 2;
+        const trebleEnd = Math.min(64, len - 1);
+        for (let i = 17; i <= trebleEnd; i++) {
+            const v = normDb(freqData[i]);
             if (v > treble) treble = v;
         }
 
         let totalSum = 0;
         const avgLimit = Math.min(72, len);
         for (let i = 0; i < avgLimit; i++) {
-            const raw = freqData[i] > -100 ? (freqData[i] + 100) * 0.01 : 0;
-            totalSum += raw * raw * raw * 2;
+            totalSum += normDb(freqData[i]);
         }
 
         data.bass = bass;
