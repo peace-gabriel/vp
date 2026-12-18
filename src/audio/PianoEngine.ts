@@ -432,8 +432,8 @@ class PianoAudioEngine {
         this.limiter = new Tone.Limiter(-0.8).connect(this.analyser);
         this.analyser.toDestination();
 
-        // Clean +6.8 dB master makeup gain stage before soft limiter for full headphone presence with zero clipping
-        this.masterMakeupGain = new Tone.Gain(2.2).connect(this.limiter);
+        // Clean +3.8 dB master makeup gain (keeps big chords well below limiter threshold -> zero crackle/clipping!)
+        this.masterMakeupGain = new Tone.Gain(1.55).connect(this.limiter);
 
         // Single gentle bus-glue compressor (keeps piano attack crisp & dynamic!)
         this.compressor = new Tone.Compressor({
@@ -461,9 +461,9 @@ class PianoAudioEngine {
         this.dryGain = new Tone.Gain(1.0).connect(this.stereoSplit);
 
         // --- Parallel Path 2: Silky Band-Limited Concert Hall Reverb (140 Hz - 3.0 kHz = ZERO HISS!) ---
-        this.reverbReturnGain = new Tone.Gain(this.currentReverbWet * 0.95).connect(this.stereoSplit);
+        this.reverbReturnGain = new Tone.Gain(this.currentReverbWet * 0.72).connect(this.stereoSplit);
         this.hallConvolver = new Tone.Convolver(this.createImpulseBuffer('hall')).connect(this.reverbReturnGain);
-        this.hallConvolver.normalize = true;
+        this.hallConvolver.normalize = false;
         this.currentImpulseProfile = 'hall';
         this.reverbLowpass = new Tone.Filter({ type: 'lowpass', frequency: 3000, rolloff: -24 }).connect(this.hallConvolver);
         this.reverbHighpass = new Tone.Filter({ type: 'highpass', frequency: 140, rolloff: -12 }).connect(this.reverbLowpass);
@@ -558,8 +558,8 @@ class PianoAudioEngine {
 
         if (this.reverbReturnGain) {
             const wet = Math.min(1.0, Math.max(0, this.currentReverbWet + filterPreset.reverbBoost));
-            // Smooth musical send level (fills headphones richly with zero white-noise hiss!)
-            this.reverbReturnGain.gain.value = wet * 1.05;
+            // Smooth musical send level (fills headphones richly with zero white-noise hiss or limiter overload!)
+            this.reverbReturnGain.gain.value = wet * 0.72;
         }
 
         if (this.reverbLowpass) {
@@ -756,15 +756,16 @@ class PianoAudioEngine {
             this.sustainedNotes.delete(finalNote);
         }
 
-        // Dynamic velocity-sensitive brightness (soft touch = warmer, hard strike = brighter harmonics)
+        // Smooth velocity-sensitive brightness (gentle glide instead of instant jump -> eliminates BiquadFilter zipper clicks!)
         if (this.filter) {
-            const velFactor = 0.52 + expressiveVelocity * 0.55;
-            const dynamicHz = Math.max(600, Math.min(20000, this.baseCutoffFrequency * velFactor));
+            const velFactor = 0.65 + expressiveVelocity * 0.4;
+            const dynamicHz = Math.max(800, Math.min(18000, this.baseCutoffFrequency * velFactor));
             this.filter.frequency.cancelScheduledValues(now);
-            this.filter.frequency.setValueAtTime(dynamicHz, now);
-            this.filter.frequency.exponentialRampToValueAtTime(
-                Math.max(500, this.baseCutoffFrequency * 0.85),
-                now + 0.55
+            this.filter.frequency.setTargetAtTime(dynamicHz, now, 0.018);
+            this.filter.frequency.setTargetAtTime(
+                Math.max(650, this.baseCutoffFrequency * 0.88),
+                now + 0.12,
+                0.28
             );
         }
 
