@@ -115,6 +115,15 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
         filterFrequency: 16000
     },
     {
+        id: 'hakurei-felt-sf2',
+        name: 'Hakurei Felt Studio (SF2 · 38 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/Abbey-Steinway-D-v1.9.sf2',
+        spessaProgram: 0,
+        eq: { low: 4.5, mid: -0.5, high: -11 },
+        filterFrequency: 1450
+    },
+    {
         id: 'nice-steinway-hd',
         name: 'Nice Steinway Concert Grand (SF2 · 71 MB)',
         category: 'Studio SF2 (Multi-Velocity)',
@@ -122,6 +131,60 @@ export const AVAILABLE_SOUNDFONTS: PianoSoundfont[] = [
         spessaProgram: 0,
         eq: { low: 1.2, mid: 0, high: 0.5 },
         filterFrequency: 16500
+    },
+    {
+        id: 'yamaha-grand-sf2',
+        name: 'Yamaha Concert Grand (SF2 · 232 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/Yamaha%20Grand-v2.1.sf2',
+        spessaProgram: 0,
+        eq: { low: 0.8, mid: 0.8, high: 1.0 },
+        filterFrequency: 16500
+    },
+    {
+        id: 'sk2-concert-sf2',
+        name: 'SK2 Concert Pure Studio (SF2 · 232 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/Yamaha%20Grand-v2.1.sf2',
+        spessaProgram: 0,
+        eq: { low: 0, mid: 1.5, high: 2.2 },
+        filterFrequency: 17500
+    },
+    {
+        id: 'ny-steinway-b-sf2',
+        name: 'NY Steinway Model B (SF2 · 237 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/Dore%20Mark%27s%20NY%20S%26S%20Model%20B-v5.2.sf2',
+        spessaProgram: 0,
+        eq: { low: 1.8, mid: 0, high: -0.5 },
+        filterFrequency: 15000
+    },
+    {
+        id: 'chateau-grand-sf2',
+        name: 'Chateau Grand Cinema (SF2 · 256 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/Chateau%20Grand-v2.2.sf2',
+        spessaProgram: 0,
+        eq: { low: 2.0, mid: -0.5, high: -1.0 },
+        filterFrequency: 14500
+    },
+    {
+        id: 'fazioli-f308-sf2',
+        name: 'Fazioli F308 Concert (SF2 · 299 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/Dore%20Mark%27s%20Fazioli%20F308-v2.6.sf2',
+        spessaProgram: 0,
+        eq: { low: 1.2, mid: 0.5, high: 0.8 },
+        filterFrequency: 17000
+    },
+    {
+        id: 'mason-hamlin-a-sf2',
+        name: 'Mason & Hamlin Model A (SF2 · 324 MB)',
+        category: 'Studio SF2 (Multi-Velocity)',
+        spessaUrl: 'https://huggingface.co/datasets/projectlosangeles/soundfonts4u/resolve/main/MasonHamlin-A-v7.sf2',
+        spessaProgram: 0,
+        eq: { low: 2.2, mid: 0.2, high: -1.5 },
+        filterFrequency: 13800
     },
     {
         id: 'rhodes-eps-plus',

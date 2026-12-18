@@ -610,7 +610,7 @@ class PianoAudioEngine {
         }
 
         const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 90000);
+        const timeoutId = window.setTimeout(() => controller.abort(), 180000);
 
         try {
             const response = await fetch(url, { signal: controller.signal });

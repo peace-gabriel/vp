@@ -400,7 +400,7 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
 
             const colorT = (c.pitchNorm * 0.6 + tonalPosRef.current * 0.4);
             samplePaletteColors(paletteColors, colorT, tempColor);
-            const glow = 0.72 + resonanceMatch * (noteCount > 0 ? 1.85 : 0.3) + effBass * 0.75 + effTreble * 0.55;
+            const glow = 1.15 + resonanceMatch * (noteCount > 0 ? 2.1 : 0.45) + effBass * 0.9 + effTreble * 0.7;
             tempColor.multiplyScalar(glow);
             coreMesh.setColorAt(i, tempColor);
         }
@@ -479,8 +479,8 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
             samplePaletteColors(paletteColors, colorT, tempColor);
             const glow =
                 c.layer === 'pillar'
-                    ? 0.45 + resonanceMatch * (noteCount > 0 ? 1.4 : 0.25) + effBass * 0.65
-                    : 0.55 + resonanceMatch * (noteCount > 0 ? 1.6 : 0.2) + effTreble * 0.5;
+                    ? 0.95 + resonanceMatch * (noteCount > 0 ? 1.8 : 0.35) + effBass * 0.85
+                    : 1.05 + resonanceMatch * (noteCount > 0 ? 1.95 : 0.35) + effTreble * 0.75;
             tempColor.multiplyScalar(glow);
             envMesh.setColorAt(i, tempColor);
         }
@@ -493,6 +493,8 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
 
     return (
         <group>
+            {/* Hemisphere fill light so cube faces stay vivid and luminous from every angle (never dark/muddy) */}
+            <hemisphereLight args={['#e0f2fe', '#312e81', 1.35]} />
             {/* Dynamic reactive lights illuminating the entire 3D cube world */}
             <pointLight ref={keyLightRef} position={[0, 4, 0]} intensity={4} distance={130} decay={1.4} color="#38bdf8" />
             <pointLight ref={rimLightRef} position={[0, 26, -24]} intensity={2.5} distance={140} decay={1.5} color="#c084fc" />
@@ -503,14 +505,26 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
                 <meshBasicMaterial color="#7dd3fc" wireframe transparent opacity={0.45} toneMapped={false} />
             </mesh>
 
-            {/* Central Chaos Monolith (216 cubes) */}
+            {/* Central Chaos Monolith (216 vibrant crystalline neon cubes) */}
             <instancedMesh ref={coreMeshRef} args={[geometry, undefined, CORE_COUNT]}>
-                <meshStandardMaterial roughness={0.16} metalness={0.82} toneMapped={false} />
+                <meshStandardMaterial
+                    roughness={0.22}
+                    metalness={0.14}
+                    emissive="#0f172a"
+                    emissiveIntensity={0.35}
+                    toneMapped={false}
+                />
             </instancedMesh>
 
             {/* Full 360° 3D Environment Cubes (520 orbiting rings, horizon pillars & zero-G cube field) */}
             <instancedMesh ref={envMeshRef} args={[geometry, undefined, ENV_COUNT]}>
-                <meshStandardMaterial roughness={0.24} metalness={0.78} toneMapped={false} />
+                <meshStandardMaterial
+                    roughness={0.26}
+                    metalness={0.16}
+                    emissive="#0c1224"
+                    emissiveIntensity={0.3}
+                    toneMapped={false}
+                />
             </instancedMesh>
 
             {/* Volumetric 3D Starfield / Energy Dust */}
