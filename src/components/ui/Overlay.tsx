@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ACOUSTIC_PRESETS, audioEngine, type AcousticPreset, type AcousticSettings, type LoadingState, type MetronomeConfig } from '../../audio/PianoEngine';
 import type { SoundfontCategory } from '../../audio/soundfonts';
 import { SPECTRUM_PALETTES, type SpectrumPaletteId, type SpikeColorMode } from '../canvas/SoundSculpture/SpikeSphere';
@@ -250,6 +250,46 @@ const Overlay: React.FC<OverlayProps> = ({
             setStarting(false);
         }
     };
+
+    const [chaosAutoDrift, setChaosAutoDrift] = useState<boolean>(false);
+
+    // Smoothly randomize all 4 Chaos Cube sliders (Bloom, Distance, Gravity, Explosion) when Auto-Drift is active
+    useEffect(() => {
+        if (!chaosAutoDrift || !sculptureMode || sculptureType !== 'cubes') return;
+
+        let curBloom = bloomIntensity;
+        let curDist = cameraDistance;
+        let curGrav = gravityStrength;
+        let curExp = explosionForce;
+
+        const pickTargets = () => ({
+            bloom: 0.7 + Math.random() * 2.5,
+            dist: 16 + Math.random() * 58,
+            grav: 50 + Math.random() * 880,
+            exp: 60 + Math.random() * 410
+        });
+        let targets = pickTargets();
+        let ticks = 0;
+
+        const id = window.setInterval(() => {
+            ticks += 1;
+            if (ticks % 42 === 0) {
+                targets = pickTargets();
+            }
+            curBloom += (targets.bloom - curBloom) * 0.06;
+            curDist += (targets.dist - curDist) * 0.05;
+            curGrav += (targets.grav - curGrav) * 0.06;
+            curExp += (targets.exp - curExp) * 0.06;
+
+            onBloomChange(Number(curBloom.toFixed(1)));
+            onCameraDistanceChange(Math.round(curDist));
+            onGravityChange(Math.round(curGrav / 10) * 10);
+            onExplosionChange(Math.round(curExp / 10) * 10);
+        }, 75);
+
+        return () => window.clearInterval(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chaosAutoDrift, sculptureMode, sculptureType]);
 
     const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = parseFloat(e.target.value);
@@ -698,7 +738,7 @@ const Overlay: React.FC<OverlayProps> = ({
 
                             {showFineTune && (
                                 <>
-                                    <div className="fx-grid">
+                                <div className="fx-grid">
                                         <div className="control-group">
                                             <label>Ressonância ({Math.round(acoustics.sympatheticResonance * 100)}%)</label>
                                             <input
@@ -880,6 +920,18 @@ const Overlay: React.FC<OverlayProps> = ({
                                                 </button>
                                             ))}
                                         </div>
+                                    </div>
+                                )}
+                                {sculptureType === 'cubes' && (
+                                    <div className="control-group" style={{ marginBottom: '0.5rem' }}>
+                                        <label className="checkbox-label" style={{ cursor: 'pointer' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={chaosAutoDrift}
+                                                onChange={(e) => setChaosAutoDrift(e.target.checked)}
+                                            />
+                                            <span>🎲 Auto-Caos (alternar os 4 sliders aleatoriamente)</span>
+                                        </label>
                                     </div>
                                 )}
                                 <div className="fx-grid">

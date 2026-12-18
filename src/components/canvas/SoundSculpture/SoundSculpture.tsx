@@ -59,6 +59,7 @@ function seededRand(seed: number): number {
 }
 
 const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
+    cameraDistance,
     gravityStrength,
     explosionForce,
     spectrumPalette = 'plasma',
@@ -70,6 +71,8 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
     const envMeshRef = useRef<THREE.InstancedMesh>(null);
     const keyLightRef = useRef<THREE.PointLight>(null);
     const rimLightRef = useRef<THREE.PointLight>(null);
+    const lastCamDistRef = useRef<number>(cameraDistance);
+    const camDistTargetRef = useRef<number | null>(null);
 
     const prevNoteCountRef = useRef(0);
     const prevBassRef = useRef(0);
@@ -87,7 +90,7 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
     // 1. Central Chaos Cube Monolith (216 crisp mini cubes)
     const coreCubes = useMemo<CubeBody[]>(() => {
         const list: CubeBody[] = [];
-        const spacing = 1.35;
+        const spacing = 1.22;
         const half = ((CORE_GRID - 1) * spacing) / 2;
         let idx = 0;
 
@@ -112,7 +115,7 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
                         rx: idx * 0.17,
                         ry: idx * 0.23,
                         rz: idx * 0.11,
-                        baseScale: 0.62,
+                        baseScale: 0.44,
                         pitchNorm: idx / (CORE_COUNT - 1),
                         seed: seededRand(idx + 1),
                         layer: 'core',
@@ -140,7 +143,7 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
             let tx = 0;
             let ty = 0;
             let tz = 0;
-            let baseScale = 0.55;
+            let baseScale = 0.36;
             let layer: CubeBody['layer'] = 'field';
             let orbitRadius = 25;
             let orbitAngle = s1 * Math.PI * 2;
@@ -150,12 +153,12 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
                 // Inner & mid 3D orbital mini-cube rings surrounding the player
                 layer = 'ring';
                 const ringTier = i % 3;
-                orbitRadius = ringTier === 0 ? 16 + s2 * 6 : ringTier === 1 ? 26 + s2 * 8 : 38 + s2 * 10;
+                orbitRadius = ringTier === 0 ? 15 + s2 * 6 : ringTier === 1 ? 25 + s2 * 8 : 37 + s2 * 10;
                 orbitAngle = (i / 280) * Math.PI * 2 * 3 + s1 * 0.5;
                 tx = Math.cos(orbitAngle) * orbitRadius;
                 tz = Math.sin(orbitAngle) * orbitRadius;
                 ty = (ringTier - 1) * 9 + (s3 - 0.5) * 9 + 2;
-                baseScale = 0.36 + s2 * 0.44;
+                baseScale = 0.24 + s2 * 0.28;
                 orbitSpeed = (ringTier % 2 === 0 ? 1 : -1) * (0.06 + s3 * 0.1);
             } else if (i < 480) {
                 // Vertical floating mini-cube columns around the horizon (always uniform cubes, never stretched!)
@@ -163,22 +166,22 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
                 const pillarIndex = (i - 280) % 16;
                 const stackIndex = Math.floor((i - 280) / 16);
                 orbitAngle = (pillarIndex / 16) * Math.PI * 2 + (stackIndex % 2) * 0.03;
-                orbitRadius = 42 + (pillarIndex % 2) * 14;
+                orbitRadius = 40 + (pillarIndex % 2) * 14;
                 tx = Math.cos(orbitAngle) * orbitRadius;
                 tz = Math.sin(orbitAngle) * orbitRadius;
                 ty = -15 + stackIndex * 3.4;
-                baseScale = 0.48 + s2 * 0.38;
+                baseScale = 0.3 + s2 * 0.26;
                 orbitSpeed = 0.025;
             } else {
                 // Full 360° zero-gravity cosmic mini-cube field (above, below, far horizon)
                 layer = 'field';
                 const theta = s1 * Math.PI * 2;
                 const phi = Math.acos(2 * s2 - 1);
-                orbitRadius = 20 + s3 * 68;
+                orbitRadius = 18 + s3 * 68;
                 tx = orbitRadius * Math.sin(phi) * Math.cos(theta);
                 ty = orbitRadius * Math.cos(phi) * 0.65 + 4;
                 tz = orbitRadius * Math.sin(phi) * Math.sin(theta);
-                baseScale = 0.32 + seededRand(i * 7 + 5) * 0.52;
+                baseScale = 0.22 + seededRand(i * 7 + 5) * 0.32;
                 orbitSpeed = (s1 > 0.5 ? 1 : -1) * (0.03 + s2 * 0.08);
                 orbitAngle = Math.atan2(tz, tx);
             }
@@ -224,6 +227,22 @@ const SoundSculpture: React.FC<SoundSculptureProps> = React.memo(({
         const delta = Math.min(0.033, rawDelta);
         const time = state.clock.elapsedTime;
         const { bass, mid, treble, average } = audioDataRef.current;
+
+        // Smoothly glide camera distance when Distance slider or Auto-Drift changes
+        if (Math.abs(cameraDistance - lastCamDistRef.current) > 0.01) {
+            lastCamDistRef.current = cameraDistance;
+            camDistTargetRef.current = cameraDistance;
+        }
+        if (camDistTargetRef.current !== null) {
+            const curLen = state.camera.position.length();
+            const nextLen = THREE.MathUtils.lerp(curLen, camDistTargetRef.current, Math.min(1, delta * 4.5));
+            if (curLen > 0.001) {
+                state.camera.position.setLength(nextLen);
+            }
+            if (Math.abs(nextLen - camDistTargetRef.current) < 0.08) {
+                camDistTargetRef.current = null;
+            }
+        }
 
         const currentNotes = activeNotesRef.current;
         const noteCount = currentNotes.size;
