@@ -930,10 +930,22 @@ class PianoAudioEngine {
             let connectedToTone = false;
             if (this.filter) {
                 try {
-                    Tone.connect(this.spessaMasterGain, this.filter);
-                    connectedToTone = true;
+                    // Unwrap Tone.Filter's underlying native WebAudio node so native GainNode connects into the full DSP chain!
+                    const filterInput = (this.filter as unknown as { input?: { _nativeAudioNode?: AudioNode; _gainNode?: { _nativeAudioNode?: AudioNode } } }).input;
+                    const nativeTarget =
+                        filterInput?._nativeAudioNode ??
+                        filterInput?._gainNode?._nativeAudioNode ??
+                        (filterInput as unknown as AudioNode | undefined);
+
+                    if (nativeTarget && typeof this.spessaMasterGain.connect === 'function') {
+                        this.spessaMasterGain.connect(nativeTarget);
+                        connectedToTone = true;
+                    } else {
+                        Tone.connect(this.spessaMasterGain, this.filter);
+                        connectedToTone = true;
+                    }
                 } catch (err) {
-                    console.warn('SpessaSynth -> Tone.Filter cross-context fallback to direct destination:', err);
+                    console.warn('SpessaSynth -> Tone.Filter direct native connect failed, falling back:', err);
                 }
             }
             if (!connectedToTone) {
