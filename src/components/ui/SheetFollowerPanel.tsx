@@ -7,12 +7,47 @@ import {
     Minimize2,
     Pause,
     Play,
+    Plus,
     RotateCcw,
+    Save,
+    Trash2,
     ZoomIn,
     ZoomOut,
     X
 } from 'lucide-react';
 import { BUILTIN_SHEETS, type SheetToken } from '../../music/sheetFollower';
+
+type SavedSheet = {
+    id: string;
+    title: string;
+    sheet: string;
+    updatedAt: number;
+};
+
+const SAVED_SHEETS_KEY = 'vp_saved_sheets_v1';
+
+const loadSavedSheets = (): SavedSheet[] => {
+    try {
+        const raw = localStorage.getItem(SAVED_SHEETS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(
+            (s): s is SavedSheet =>
+                Boolean(s && typeof s.id === 'string' && typeof s.title === 'string' && typeof s.sheet === 'string')
+        );
+    } catch {
+        return [];
+    }
+};
+
+const persistSavedSheets = (sheets: SavedSheet[]) => {
+    try {
+        localStorage.setItem(SAVED_SHEETS_KEY, JSON.stringify(sheets));
+    } catch {
+        // ignore quota errors
+    }
+};
 
 type WindowBounds = {
     x: number;
@@ -174,6 +209,13 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     const [bounds, setBounds] = useState<WindowBounds>(loadStoredBounds);
     const [isExpanded, setIsExpanded] = useState(false);
     const [editing, setEditing] = useState(false);
+    const [isCreatingNew, setIsCreatingNew] = useState(false);
+    const [savedSheets, setSavedSheets] = useState<SavedSheet[]>(loadSavedSheets);
+    const [activeSavedId, setActiveSavedId] = useState<string | null>(() => {
+        const stored = loadSavedSheets();
+        const match = stored.find((s) => s.title === title);
+        return match ? match.id : null;
+    });
     const [draftText, setDraftText] = useState(rawSheet);
     const [draftTitle, setDraftTitle] = useState(title);
 
@@ -328,12 +370,74 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
         }
     };
 
+    const handleNewSheet = () => {
+        setIsCreatingNew(true);
+        setDraftTitle('');
+        setDraftText('');
+        setEditing(true);
+    };
+
+    const handleSaveToLibrary = () => {
+        const cleanText = draftText.trim();
+        if (!cleanText) return;
+        const cleanTitle = draftTitle.trim() || `Minha Sheet ${savedSheets.length + 1}`;
+        const now = Date.now();
+
+        let nextList: SavedSheet[];
+        let targetId: string;
+
+        if (!isCreatingNew && activeSavedId && savedSheets.some((s) => s.id === activeSavedId)) {
+            targetId = activeSavedId;
+            nextList = savedSheets.map((s) =>
+                s.id === activeSavedId ? { ...s, title: cleanTitle, sheet: cleanText, updatedAt: now } : s
+            );
+        } else {
+            targetId = `sheet_${now}_${Math.random().toString(36).slice(2, 6)}`;
+            nextList = [{ id: targetId, title: cleanTitle, sheet: cleanText, updatedAt: now }, ...savedSheets];
+        }
+
+        setSavedSheets(nextList);
+        persistSavedSheets(nextList);
+        setActiveSavedId(targetId);
+        setIsCreatingNew(false);
+        onLoadSheet(cleanText, cleanTitle);
+        lastScrolledLineYRef.current = -1;
+        setEditing(false);
+    };
+
+    const handleDeleteSavedSheet = (idToDelete: string) => {
+        const nextList = savedSheets.filter((s) => s.id !== idToDelete);
+        setSavedSheets(nextList);
+        persistSavedSheets(nextList);
+        if (activeSavedId === idToDelete) {
+            setActiveSavedId(null);
+            if (nextList.length > 0) {
+                setActiveSavedId(nextList[0].id);
+                onLoadSheet(nextList[0].sheet, nextList[0].title);
+            } else if (BUILTIN_SHEETS.length > 0) {
+                onLoadSheet(BUILTIN_SHEETS[0].sheet, BUILTIN_SHEETS[0].title);
+            }
+        }
+        setIsCreatingNew(false);
+        setEditing(false);
+    };
+
     const handleSaveEdit = () => {
         if (!draftText.trim()) return;
         onLoadSheet(draftText, draftTitle.trim() || 'Minha Partitura');
         lastScrolledLineYRef.current = -1;
+        setIsCreatingNew(false);
         setEditing(false);
     };
+
+    const currentSelectValue = (() => {
+        if (activeSavedId && savedSheets.some((s) => s.id === activeSavedId)) {
+            return `saved:${activeSavedId}`;
+        }
+        const builtin = BUILTIN_SHEETS.find((s) => s.title === title);
+        if (builtin) return `builtin:${builtin.id}`;
+        return '__custom__';
+    })();
 
     // Compute bitmask only for the active token
     let currentMatchedMask = 0;
@@ -372,23 +476,50 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
 
                     <select
                         className="select-control sheet-preset-select"
-                        value={BUILTIN_SHEETS.some((s) => s.title === title) ? title : '__custom__'}
+                        value={currentSelectValue}
                         onChange={(e) => {
-                            const preset = BUILTIN_SHEETS.find((s) => s.title === e.target.value);
-                            if (preset) {
-                                onLoadSheet(preset.sheet, preset.title);
-                                lastScrolledLineYRef.current = -1;
-                                setEditing(false);
+                            const val = e.target.value;
+                            if (val.startsWith('saved:')) {
+                                const id = val.slice(6);
+                                const found = savedSheets.find((s) => s.id === id);
+                                if (found) {
+                                    setActiveSavedId(found.id);
+                                    setIsCreatingNew(false);
+                                    onLoadSheet(found.sheet, found.title);
+                                    lastScrolledLineYRef.current = -1;
+                                    setEditing(false);
+                                }
+                            } else if (val.startsWith('builtin:')) {
+                                const id = val.slice(8);
+                                const preset = BUILTIN_SHEETS.find((s) => s.id === id);
+                                if (preset) {
+                                    setActiveSavedId(null);
+                                    setIsCreatingNew(false);
+                                    onLoadSheet(preset.sheet, preset.title);
+                                    lastScrolledLineYRef.current = -1;
+                                    setEditing(false);
+                                }
                             }
                             e.target.blur();
                         }}
                     >
-                        {BUILTIN_SHEETS.map((preset) => (
-                            <option key={preset.id} value={preset.title}>
-                                {preset.title} — {preset.composer}
-                            </option>
-                        ))}
-                        {!BUILTIN_SHEETS.some((s) => s.title === title) && (
+                        {savedSheets.length > 0 && (
+                            <optgroup label={`Minhas Sheets Salvas (${savedSheets.length})`}>
+                                {savedSheets.map((s) => (
+                                    <option key={s.id} value={`saved:${s.id}`}>
+                                        ★ {s.title}
+                                    </option>
+                                ))}
+                            </optgroup>
+                        )}
+                        <optgroup label="Biblioteca Padrão">
+                            {BUILTIN_SHEETS.map((preset) => (
+                                <option key={preset.id} value={`builtin:${preset.id}`}>
+                                    {preset.title} — {preset.composer}
+                                </option>
+                            ))}
+                        </optgroup>
+                        {currentSelectValue === '__custom__' && (
                             <option value="__custom__">{title}</option>
                         )}
                     </select>
@@ -458,9 +589,28 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
 
                     <button
                         type="button"
-                        className={`btn compact-toggle ${editing ? 'active' : ''}`}
-                        onClick={() => setEditing(!editing)}
-                        title="Colar ou editar partitura"
+                        className="btn compact-toggle"
+                        onClick={handleNewSheet}
+                        title="Criar nova folha e salvar na sua lista de sheets"
+                    >
+                        <Plus size={14} /> Nova
+                    </button>
+
+                    <button
+                        type="button"
+                        className={`btn compact-toggle ${editing && !isCreatingNew ? 'active' : ''}`}
+                        onClick={() => {
+                            if (editing) {
+                                setEditing(false);
+                                setIsCreatingNew(false);
+                            } else {
+                                setIsCreatingNew(false);
+                                setDraftTitle(title);
+                                setDraftText(rawSheet);
+                                setEditing(true);
+                            }
+                        }}
+                        title="Colar ou editar partitura atual"
                     >
                         <Edit3 size={14} /> {editing ? 'Ver' : 'Editar'}
                     </button>
@@ -506,11 +656,43 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                     />
                     <div className="sheet-editor-footer">
                         <span className="sheet-hint">
-                            Dica: colchetes <code>[ep]</code> exigem apertar as teclas juntas; maiúsculas usam <code>Shift</code>.
+                            {isCreatingNew
+                                ? 'Nova folha: dê um nome, cole sua sheet e clique em Salvar na Lista.'
+                                : 'Dica: colchetes [ep] exigem apertar juntas; maiúsculas usam Shift.'}
                         </span>
-                        <button type="button" className="btn btn-primary" onClick={handleSaveEdit}>
-                            <Check size={15} /> Aplicar Partitura
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            {!isCreatingNew && activeSavedId && (
+                                <button
+                                    type="button"
+                                    className="btn compact-toggle"
+                                    onClick={() => handleDeleteSavedSheet(activeSavedId)}
+                                    title="Remover esta sheet da sua lista salva"
+                                    style={{ color: '#fda4af', borderColor: 'rgba(244,63,94,0.4)' }}
+                                >
+                                    <Trash2 size={14} /> Excluir
+                                </button>
+                            )}
+                            {!isCreatingNew && (
+                                <button
+                                    type="button"
+                                    className="btn compact-toggle"
+                                    onClick={handleSaveEdit}
+                                    disabled={!draftText.trim()}
+                                    title="Aplicar só nesta sessão sem salvar na lista"
+                                >
+                                    <Check size={14} /> Só Aplicar
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                className="btn btn-primary"
+                                onClick={handleSaveToLibrary}
+                                disabled={!draftText.trim()}
+                                title="Salvar permanentemente no seletor de sheets"
+                            >
+                                <Save size={15} /> {isCreatingNew || !activeSavedId ? 'Salvar na Lista' : 'Atualizar Salva'}
+                            </button>
+                        </div>
                     </div>
                 </div>
             ) : (
