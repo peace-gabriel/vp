@@ -340,15 +340,13 @@ export function useSheetFollower({
             const baseStepMs = Math.max(85, Math.round((60 / autoPlayBpm / 2) * 1000));
             const rhythmFactor = tok.rhythm === 'fast' ? 0.55 : 1.0;
 
-            // Sum pause markers (dots '....', dashes '-', commas ',', bars '|', newlines) for expressive timing
+            // Sum only real pause markers (-, --, ..., ,) — newlines & '|' are purely visual and must NOT cause hiccups!
             let extraPauseBeats = 0;
             const nextPlayable = findNextPlayableIndex(list, idx + 1);
             for (let k = idx + 1; k < nextPlayable; k++) {
                 const between = list[k];
-                if (between.kind === 'pause') {
+                if (between.kind === 'pause' && between.pauseBeats > 0) {
                     extraPauseBeats += between.pauseBeats;
-                } else if (between.kind === 'newline') {
-                    extraPauseBeats += 0.25;
                 }
             }
 

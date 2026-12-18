@@ -103,23 +103,12 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
         }
 
         let i = 0;
-        let inFastGroup = false;
         while (i < line.length) {
             const ch = line[i];
 
-            // Fast-run group delimiters: (a s d) marks rapid notes (0.55x beat)
-            if (ch === '(') {
-                inFastGroup = true;
-                i += 1;
-                continue;
-            }
-            if (ch === ')') {
-                inFastGroup = false;
-                i += 1;
-                continue;
-            }
-
             // Preserve rhythm / pause markers: dots (., ..., ......), dashes (-, --), commas (,), bars (|)
+            // NOTE: '(' is a real Virtual Piano key (Shift+9 = A#2) so NEVER treat '(' as a delimiter!
+            // NOTE: '|' is a pure visual bar separator (0 pauseBeats so it never causes a rhythmic hiccup!)
             if (ch === '.' || ch === '-' || ch === ',' || ch === '|') {
                 let rawPause = ch;
                 let j = i + 1;
@@ -130,10 +119,10 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
                     }
                 }
                 const pauseBeats =
-                    ch === '.' ? rawPause.length * 0.42
-                    : ch === '-' ? rawPause.length * 0.55
+                    ch === '.' ? Math.min(2.2, rawPause.length * 0.5)
+                    : ch === '-' ? Math.min(2.2, rawPause.length * 0.65)
                     : ch === ',' ? 0.35
-                    : 0.45; // '|'
+                    : 0; // '|' is visual only
 
                 tokens.push({
                     id: `pause-${counter++}`,
@@ -174,8 +163,8 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
                             keys,
                             notes,
                             status: 'pending',
-                            rhythm: inFastGroup ? 'fast' : 'normal',
-                            durationBeats: inFastGroup ? 0.55 : 1.0
+                            rhythm: 'normal',
+                            durationBeats: 1.0
                         });
                     }
 
@@ -193,8 +182,8 @@ export function tokenizeVirtualPianoSheet(sheet: string): SheetToken[] {
                     keys: [ch],
                     notes: [mapped],
                     status: 'pending',
-                    rhythm: inFastGroup ? 'fast' : 'normal',
-                    durationBeats: inFastGroup ? 0.55 : 1.0
+                    rhythm: 'normal',
+                    durationBeats: 1.0
                 });
             }
 
