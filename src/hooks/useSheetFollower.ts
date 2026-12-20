@@ -9,6 +9,30 @@ import {
 
 const CHORD_WINDOW_MS = 320;
 const CHORD_MISS_COOLDOWN_MS = 140;
+const BPM_BY_SHEET_KEY = 'vp_sheet_bpm_by_title_v1';
+
+const loadSavedBpmForTitle = (sheetTitle: string): number | null => {
+    try {
+        const raw = localStorage.getItem(BPM_BY_SHEET_KEY);
+        if (!raw) return null;
+        const map = JSON.parse(raw) as Record<string, number>;
+        const val = Number(map?.[sheetTitle]);
+        return Number.isFinite(val) && val >= 30 && val <= 300 ? val : null;
+    } catch {
+        return null;
+    }
+};
+
+const saveBpmForTitle = (sheetTitle: string, bpm: number) => {
+    try {
+        const raw = localStorage.getItem(BPM_BY_SHEET_KEY);
+        const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+        map[sheetTitle] = bpm;
+        localStorage.setItem(BPM_BY_SHEET_KEY, JSON.stringify(map));
+    } catch {
+        // ignore storage errors
+    }
+};
 
 interface UseSheetFollowerOptions {
     onAutoPlayNote: (note: string, velocity?: number) => void;
@@ -65,9 +89,11 @@ export function useSheetFollower({
         const parsed = tokenizeVirtualPianoSheet(text);
         const firstIdx = findNextPlayableIndex(parsed, 0);
         const meta = extractSheetMeta(text);
-        if (meta.bpm) {
-            setAutoPlayBpm(meta.bpm);
-            localStorage.setItem('vp_sheet_bpm', String(meta.bpm));
+        const savedTitleBpm = loadSavedBpmForTitle(title);
+        const nextBpm = savedTitleBpm ?? meta.bpm;
+        if (nextBpm) {
+            setAutoPlayBpm(nextBpm);
+            localStorage.setItem('vp_sheet_bpm', String(nextBpm));
         }
         setRawSheet(text);
         setSheetTitle(title);
@@ -241,7 +267,8 @@ export function useSheetFollower({
         const clamped = Math.max(30, Math.min(300, Math.round(bpm) || 110));
         setAutoPlayBpm(clamped);
         localStorage.setItem('vp_sheet_bpm', String(clamped));
-    }, []);
+        saveBpmForTitle(sheetTitle, clamped);
+    }, [sheetTitle]);
 
     const stopAutoPlay = useCallback(() => {
         setIsAutoPlaying(false);

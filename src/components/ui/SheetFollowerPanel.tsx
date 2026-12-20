@@ -143,8 +143,9 @@ interface PlayableTokenButtonProps {
     notes: string[];
     status: 'pending' | 'hit' | 'miss';
     rhythm: 'fast' | 'normal' | 'hold';
-    durationBeats: number;
+    leadInBeats: number;
     stepMs: number;
+    timingActive: boolean;
     isCurrent: boolean;
     matchedMask: number; // bitmask of matched chord keys so memo comparison is primitive!
     onJumpTo: (index: number) => void;
@@ -160,8 +161,9 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
     notes,
     status,
     rhythm,
-    durationBeats,
+    leadInBeats,
     stepMs,
+    timingActive,
     isCurrent,
     matchedMask,
     onJumpTo,
@@ -169,13 +171,15 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
 }) => {
     const showBrackets = Boolean(openBracket && closeBracket);
     const rhythmTitle = rhythm === 'fast' ? ' · Rápida (½ tempo)' : rhythm === 'hold' ? ' · Segurar' : '';
+    // Total heat cycle = 1.55x target interval so 0-58% (up to ~0.95x beat) stays green, 58-78% amber, 78-100% (>1.25x) red
+    const timingMs = Math.max(180, Math.round(stepMs * leadInBeats * 1.55));
     return (
         <button
             ref={isCurrent ? activeRef : undefined}
             type="button"
             onClick={() => onJumpTo(index)}
-            className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} rhythm-${rhythm} status-${status} ${isCurrent ? 'is-current' : ''}`}
-            style={isCurrent ? ({ '--step-ms': `${Math.max(90, Math.round(stepMs * durationBeats))}ms` } as React.CSSProperties) : undefined}
+            className={`sheet-token ${kind === 'chord' ? 'is-chord' : 'is-note'} rhythm-${rhythm} status-${status} ${isCurrent ? 'is-current' : ''} ${isCurrent && timingActive ? 'is-timing-active' : ''}`}
+            style={isCurrent && timingActive ? ({ '--timing-ms': `${timingMs}ms` } as React.CSSProperties) : undefined}
             title={`Notas: ${notes.join(' + ')}${rhythmTitle} (clique para pular aqui)`}
         >
             {showBrackets && <span className="sheet-bracket">{openBracket}</span>}
@@ -192,7 +196,6 @@ const PlayableTokenButton = React.memo<PlayableTokenButtonProps>(({
                 );
             })}
             {showBrackets && <span className="sheet-bracket">{closeBracket}</span>}
-            {isCurrent && <span className="sheet-tempo-bar" aria-hidden="true" />}
         </button>
     );
 });
@@ -235,6 +238,28 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
     useEffect(() => {
         setBpmDraft(String(autoPlayBpm));
     }, [autoPlayBpm]);
+
+    const tapTimestampsRef = useRef<number[]>([]);
+
+    const handleTapBpm = () => {
+        const now = performance.now();
+        const recent = tapTimestampsRef.current.filter((t) => now - t < 2400);
+        recent.push(now);
+        tapTimestampsRef.current = recent.slice(-6);
+        if (recent.length >= 2) {
+            const diffs: number[] = [];
+            for (let i = 1; i < recent.length; i += 1) {
+                diffs.push(recent[i] - recent[i - 1]);
+            }
+            diffs.sort((a, b) => a - b);
+            const medMs = diffs[Math.floor(diffs.length / 2)];
+            if (medMs >= 100 && medMs <= 2000) {
+                // Match baseStepMs = (60 / bpm / 2) * 1000 => bpm = 30000 / stepMs
+                const estimatedBpm = Math.max(30, Math.min(300, Math.round(30000 / medMs)));
+                onAutoPlayBpmChange(estimatedBpm);
+            }
+        }
+    };
 
     const commitBpmDraft = () => {
         const parsed = Number(bpmDraft.replace(/[^\d]/g, ''));
@@ -613,6 +638,18 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                             title="Digite o BPM exato e aperte Enter"
                         />
                         <span className="sheet-bpm-unit">BPM</span>
+                        <button
+                            type="button"
+                            className="btn compact-toggle"
+                            onPointerDown={(e) => {
+                                e.preventDefault();
+                                handleTapBpm();
+                            }}
+                            style={{ minHeight: '26px', padding: '0.18rem 0.45rem', fontSize: '0.72rem' }}
+                            title="Clique no ritmo das notas (2 a 4x) para calibrar o BPM exato da música"
+                        >
+                            Tap
+                        </button>
                     </div>
 
                     <div className="pill-cluster">
@@ -788,6 +825,18 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
 
                         const isCurrent = idx === cursor;
                         const baseStepMs = Math.max(85, Math.round((60 / autoPlayBpm / 2) * 1000));
+                        // Lead-in time BEFORE this note comes from the PREVIOUS playable token's duration/pause!
+                        let leadInBeats = 1.0;
+                        if (isCurrent) {
+                            for (let p = idx - 1; p >= 0; p -= 1) {
+                                const prevTok = tokens[p];
+                                if (prevTok.kind === 'note' || prevTok.kind === 'chord') {
+                                    leadInBeats = prevTok.rhythm === 'fast' ? 0.55 : prevTok.durationBeats;
+                                    break;
+                                }
+                            }
+                        }
+                        const timingActive = isAutoPlaying || (stats.hits + stats.misses > 0);
                         return (
                             <PlayableTokenButton
                                 key={tok.id}
@@ -799,8 +848,9 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
                                 notes={tok.notes}
                                 status={tok.status}
                                 rhythm={tok.rhythm}
-                                durationBeats={tok.durationBeats}
+                                leadInBeats={leadInBeats}
                                 stepMs={baseStepMs}
+                                timingActive={timingActive}
                                 isCurrent={isCurrent}
                                 matchedMask={isCurrent ? currentMatchedMask : 0}
                                 onJumpTo={onJumpTo}
@@ -838,9 +888,7 @@ const SheetFollowerPanel: React.FC<SheetFollowerPanelProps> = React.memo(({
             )}
 
             <div className="sheet-legend">
-                <span><i className="legend-dot dot-current" /> Atual</span>
-                <span><i className="legend-dot dot-hit" /> Acerto</span>
-                <span><i className="legend-dot dot-miss" /> Erro</span>
+                <span><i className="legend-dot dot-hit" /> No tempo → <i className="legend-dot dot-miss" /> Atrasado</span>
                 <span><i className="legend-dot dot-shift" /> Shift</span>
                 <span><i className="legend-dot dot-fast" /> Rápida ( )</span>
                 <span><i className="legend-dot dot-hold" /> Segurar - / ...</span>
